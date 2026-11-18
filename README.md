@@ -164,7 +164,10 @@ entity: input_select.house_mode
 | `entity` | select / input_select (required) |
 | `name` | Name override |
 | `options` | Subset and order of options to show |
-| `columns` | Number of chip columns |
+| `columns` | Most chip columns per row; a narrow card (a phone) shows fewer, never wider than its slot |
+
+A state that is unknown or not one of the options lights no option and keeps a quiet edge; only an unavailable entity
+draws the red edge and disables the options.
 
 ### jam-slider
 Strip for number / input_number, light brightness, media volume or fan speed.
@@ -702,8 +705,78 @@ rows:
 | Option | Description |
 |---|---|
 | `title` | Title (required) |
-| `rows` | `{entity, name, attribute, max, format (pct / temp / bytes_rate / duration / relative), bad: {above, below, state}, tap_action}` |
+| `rows` | `{entity, name, attribute, max, format (pct / temp / bytes_rate / duration / relative / ago), bad: {above, below, state}, tap_action}`; `ago` = the short relative date ("17 h ago", "Nov 1") |
+| `sort` | `newest`: rows whose value is a timestamp first, newest on top, in the short form ("Just now", "5 min ago", "17 h ago", "3 d ago", "Nov 1"); a row never run (`unknown`) reads "Never" in dim and sorts last |
 | `accent` | 4px rule under the title |
+
+Recent scenes, newest first; a tap runs the scene:
+```yaml
+type: custom:jam-panel
+title: Recent scenes
+sort: newest
+rows:
+  - entity: scene.movie_time
+    tap_action: {action: perform-action, perform_action: scene.turn_on, target: {entity_id: scene.movie_time}}
+  - entity: scene.vibes
+    tap_action: {action: perform-action, perform_action: scene.turn_on, target: {entity_id: scene.vibes}}
+```
+
+### jam-attention
+A row of count tiles ("Needs attention"): calm when all is well, an ochre left edge when a count needs attention, red when
+it is an alert. Seven tiles sit in one row on a wide screen; on a phone they wrap three to a row.
+```yaml
+type: custom:jam-attention
+tiles:
+  - {entity: sensor.low_batteries, name: Low batteries, unit: under 30 %, thresholds: {alert: 3}, navigation_path: /control/health#batteries}
+  - {entity: sensor.updates, name: Updates, thresholds: {alert: 10}}
+  - entity: sensor.backup_last_successful_automatic_backup
+    name: Last backup
+    format: age
+    thresholds: {attention: 26, alert: 72}
+    sub_entity: sensor.backup_size
+    sub_format: size
+```
+| Option | Description |
+|---|---|
+| `tiles` | The tiles (required; `items` also works): see below |
+| `title` | The group's name for screen readers (default "Needs attention") |
+
+Per tile:
+| Option | Description |
+|---|---|
+| `entity` | The count (or, with `format: age`, a timestamp) entity (required) |
+| `name` | Label (default the friendly name) |
+| `attribute` | Read this attribute instead of the state |
+| `format` | `count` (default) or `age`: a timestamp shown as "10 h ago" |
+| `unit` | Small word after the count ("dead entities", "of 54") |
+| `sub`, `sub_entity`, `sub_attribute`, `sub_format`, `sub_unit` | The small line under the value: a fixed text, or a value of `sub_entity` (default the tile's entity) / its `sub_attribute`; `sub_format: size` writes a size in its largest unit ("2.4 GB", from the entity's unit or `sub_unit`, default MB), `mb_gb` = a value in MB |
+| `thresholds` | `{attention, alert}`: the value (hours for `age`) from which the tile is ochre / red; default attention = 1 for a count, none for an age |
+| `tone` | `attention` / `alert` / `calm`: a fixed tone for any value above zero instead of thresholds |
+| `zero_text` | The calm text at 0 (default "All clear") |
+| `navigation_path`, `tap_action` | Tap: the action, else go to the path, else more-info; `tap_action: {action: none}` makes a plain tile |
+
+An unavailable entity is a dashed tile reading "Offline"; an unknown one reads "—". Age tiles move on once a minute.
+
+### jam-switch-list
+Compact rows of plugs, appliances, automations and settings: the name with a small "state · kind" line on the left, the
+small on / off switch on the right.
+```yaml
+type: custom:jam-switch-list
+entities:
+  - {entity: switch.mood_lighting, name: Tree}
+  - {entity: fan.vital_200s_series, name: Air purifier, kind: climate}
+  - {entity: switch.ipad_screen, name: iPad screen, kind: kiosk}
+  - automation.time_for_bed
+```
+| Option | Description |
+|---|---|
+| `entities` | Entity ids or `{entity, name, kind, sub, accent}` (required). `kind` = `plug` / `climate` / `automation` / `setting` / `kiosk`: the switch's colour (plug blue, climate teal, automation violet, setting and kiosk steel; default by domain) and the word after the state; `sub` replaces that word; `accent` overrides the colour |
+| `title` | Small label above the rows |
+| `only_on` | Show only the rows that are on ("What's on") |
+| `empty` | Text when no row shows (default "Nothing on") |
+
+Tap the switch to toggle (`automation.toggle` for automations, else `homeassistant.toggle`); tap the name for more-info.
+An unavailable entity shows a dashed switch and "Offline".
 
 ### jam-alerts
 Automations by last run, watched entities that must never be unavailable, and a count of unavailable entities.
