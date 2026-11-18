@@ -24,7 +24,7 @@ module.exports = async (page, check) => {
   check(ws.some(m => JSON.stringify(m.entity_ids) === '["sensor.serenity_current_consumption"]'), "jam-graph: bars card queries its own entity");
 
   // ≤240 points per series (the fixture sends ~500 rows for the house and ~2900 for the power sensor).
-  const all = gs.flatMap(g => g.n);
+  const all = [multi, bars, single].flatMap(g => g.n); // this fixture's three (42-graph-range.js adds its own)
   check(all.length === 5 + 1 + 1 && all.every(n => n > 0 && n <= 240), `jam-graph: every series has 1..240 points (${all.join(",")})`);
   check(single.n[0] > 150 && single.segs[0] <= 2 * 240, `jam-graph: downsampled series keep shape (${single.n[0]} points, ${single.segs[0]} path commands)`);
   check(bars.n[0] === 24 || bars.n[0] === 25, `jam-graph: bars = one mean per clock hour over 24 h (${bars.n[0]} bars)`);

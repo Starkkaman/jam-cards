@@ -2245,6 +2245,17 @@ button.chip::before{border:1px solid var(--cln);border-radius:999px}
 :host(jam-graph) .mk{stroke:var(--cpl);rx:4px}
 :host(jam-graph) .sq{border-radius:50%}
 :host(jam-graph) .tip{background:var(--cpl);border:1px solid var(--cln);border-radius:10px;font-family:var(--body)}
+/* the range options (round 7): the compact value top right in Jost light, the high / low and guide labels in Plex Mono on
+   the paper, dashed overlays with round dashes, the forecast footer under a hairline */
+:host(jam-graph) .cur.val{font-family:var(--body);font-weight:300;font-size:26px;letter-spacing:0}
+:host(jam-graph) .cur.val small{font:400 15px/1 var(--body);letter-spacing:0;color:var(--cdim)}
+:host(jam-graph) .rlb,:host(jam-graph) .gl{font:500 12px/1 var(--cmono);color:var(--cdim);background:var(--cpl)}
+:host(jam-graph[data-kio]) .rlb,:host(jam-graph[data-kio]) .gl{font-size:15px}
+:host(jam-graph) .rl{stroke:var(--cdim)}
+:host(jam-graph) .ln.ov{stroke-dasharray:4 6}
+:host(jam-graph) .sq.dash{border-radius:0}
+:host(jam-graph) .ft{border-top-color:var(--chair)}
+:host(jam-graph) .ft .fv{font:400 15px/1.3 var(--body)}
 /* the screensaver (its overlay layer): a calm night clock on the navy, no shapes; the photos time chip on the ink */
 .ov{--acc:var(--jam-accent,var(--ink-fg));--acc-fg:var(--ink)}
 .ov .kick{font:500 max(15px,2.5vh)/1.2 var(--cmono);letter-spacing:.16em;text-transform:uppercase;color:var(--sdim)}

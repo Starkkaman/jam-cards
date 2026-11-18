@@ -335,6 +335,23 @@ entities: [sensor.living_room_temperature]
 | `min`, `max` | Y-axis range |
 | `refresh_minutes` | Default 5 |
 | `height` | 1.1.0: the plot's height in px (default 140, 170 with several series) |
+| `overlay` | An entity id or `{entity, name, color}` (or a list, 1–3): extra series drawn dashed, with its own legend entry, e.g. the inside average on the outside temperature |
+| `range` | `true` or `{hours}`: a shaded band between the low and high of the first entity over the window (or its last `hours`), with dashed lines labelled "High 59.4° · 1:06 PM" / "Low 44.5° · 4:46 AM"; a range card has no y axis |
+| `guide` | `{value, label}` or a list (1–4): a dashed horizontal reference line, e.g. `{value: 15, label: "WHO 15 µg/m³"}` |
+| `footer` | `{weather: weather.x, show: [high_low, rain, humidity]}` (default `[high_low, rain]`): today's daily forecast under the plot, "Today 59° / 42° · rain 80 %" or "Today 76 %" |
+| `show_value` | `true`: the first entity's current value, compact, at the top right (several series too) |
+
+Units in the title keep their case ("PM2.5 · µg/m³").
+```yaml
+type: custom:jam-graph
+title: Outside · 24 h
+height: 120
+show_value: true
+range: true
+entities: [{entity: sensor.outside_temperature, name: Outside}]
+overlay: {entity: sensor.home_temperature, name: Inside avg}
+footer: {weather: weather.home, show: [high_low, rain]}
+```
 
 ### jam-weather
 Big temperature, condition word and cut-paper glyph, with a forecast strip and an optional clock.
