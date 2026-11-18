@@ -96,7 +96,9 @@ module.exports = async (page, check, {callsNow}) => {
     check(c.some(x => x.domain === "media_player" && x.service === svc && x.data.entity_id === MID), `media ${k} calls ${svc}`);
   }
   await reset();
-  const tb = await media.locator(".track").boundingBox();
+  // Scroll the strip into view first: with more cards on the page it can sit below the fold.
+  const track = media.locator(".track"); await track.scrollIntoViewIfNeeded();
+  const tb = await track.boundingBox();
   await page.mouse.click(tb.x + tb.width * 0.5, tb.y + tb.height / 2);
   c = await callsNow();
   check(c.some(x => x.service === "volume_set" && x.data.entity_id === MID && Math.abs(x.data.volume_level - 0.5) < 0.011), "media volume strip at 50% sets volume 0.5");

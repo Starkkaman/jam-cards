@@ -21,6 +21,16 @@ sheets never scroll.
    (the kiosks) switches with the sun whatever its own dark setting; whoever picks **Hi-Fi** in their profile keeps following
    their own device.
 
+**1.2.0: the Jam Control cards.** Five new cards and graph upgrades for the reworked Jam Control dashboard:
+`jam-attention` (a row of count tiles that read "All clear" at zero and turn ochre / red past thresholds),
+`jam-switch-list` (compact rows: name left, switch right), `jam-whats-on` (rooms with a dot per light, offline in red,
+tap a room for its paddles and switches), `jam-playing` (what each player is playing, with Stop / Resume and an optional
+power switch) and `jam-remote-setup` (the Sanytron Astrion HA100 drawn as the remote: edit its keys, pages and settings
+through Astrion Remote 0.6's websocket API). `jam-graph` gains `overlay`, `range` (shaded high / low with times),
+`guide` lines, a forecast `footer` and `show_value`; units in titles keep their case. `jam-panel` sorts timestamps
+newest first (`sort: newest`, `format: ago`); `jam-choice` adapts its columns on phones and lights nothing (no red edge)
+when the state isn't one of its options.
+
 **1.1.2: rocker symbols on the iPad.** On Safari / WKWebView up to iPadOS 17 the rocker's I sat against the top of its half
 (like a "T") and the O right under the split: WebKit's default style for buttons kept the two halves from filling the
 rocker. Both symbols are now centred in their halves in every browser.
