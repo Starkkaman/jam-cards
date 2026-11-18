@@ -380,6 +380,36 @@ media_player: media_player.living_room_tv
 The `keyboard` key opens a small sheet: a text field with Send (`send_command` `text:<text>`), Backspace (`DEL`) and
 Enter (`ENTER`), as universal-remote-card's Android TV keyboard. Volume and d-pad keys repeat while held.
 
+### jam-remote-setup
+Set up the Astrion remote (Sanytron HA100) from the dashboard, through the Astrion Remote integration's websocket API
+(0.6, admin users). One card type, four sections:
+
+- `keys`: the HA100 drawn like the remote (screen with the page it shows now, Back · Home · Power, the d-pad with Vol +/−
+  and Page up/down, Mute · Mic · Menu, the four icon keys SC1–SC4, the colour keys). Beside each key, in short words, what a
+  tap, a hold and a double tap do, with a leader line to the key (a list under the remote on a phone); an action that
+  cannot run (an HA action with nothing to act on, a missing TV key or list) is in red. Tap a key to change it: Tap / Hold /
+  Double tap, the action (TV key, HA action + target, pick list, page, event, nothing), what holding it does (nothing,
+  repeat, pass to the TV, its own action), Reset key / Cancel / Save key. The integration checks a change before it is saved.
+- `pages`: the remote's pages as columns of their sections; drag a section (or move it with the arrow keys), remove it,
+  add one (choice, light paddle, switch, slider, now playing) or a page, then Save pages.
+- `settings`: the remote's theme (Night / Day / Auto / Calm), timings (double tap, hold, repeat), the TV's key topic and
+  context entity (Save settings), and the voice assistant and finished-speaking selects (set right away).
+- `maintenance`: app version and update, Reload config, Go to home page, Undo last change and Reset to defaults (both ask
+  first).
+
+A save made elsewhere reloads the cards; with unsaved edits open they say "Changed elsewhere" and offer Reload. An
+integration without the API (before 0.6) leaves the cards read-only ("Editing needs Astrion Remote integration 0.6").
+```yaml
+type: custom:jam-remote-setup
+section: keys
+```
+| Option | Description |
+|---|---|
+| `section` | `keys` (default), `pages`, `settings` or `maintenance` |
+| `entry_id` | The Astrion Remote config entry (default: the first one) |
+| `device_id` | The remote's device, instead of `entry_id` (its config entry is used) |
+| `prefix` | Entity id prefix of the remote's entities (default `astrion_remote`: `sensor.astrion_remote_page`, `select.astrion_remote_assistant`, `update.astrion_remote_app`, `button.astrion_remote_reload_config`, ...) |
+
 ### jam-tv
 Smart TV (Android TV media_player + remote). Hi-Fi draws a TV card (name row with the state words, title, transport, volume
 steps, Remote and Source keys) and its TV / Source pop-up and the round 5 remote (with a Stereo group from `stereo`). The
