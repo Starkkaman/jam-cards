@@ -1538,7 +1538,7 @@ function jamNowMedia(hass, src) {
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
+  const CM_NAMES = new Set("kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -2894,11 +2894,10 @@ function jamNowMedia(hass, src) {
   }
   /* Kiosk Music sheet body (size: kiosk): left = player (face, transport, big volume); right = speakers, group or split.
      kiosk-music (2026-11-18): with `rooms` (the other room's speaker) the left column ends in a big Library key and the right
-     one shows each other room (cover, title · artist, Pause / Play, Join / Leave), Pause all music, and only the speakers
-     that are not a room as group rows. Nothing under 18px; nothing scrolls on the iPad (1024x768) or the Echo (961x601). */
+     one, content-height, shows each other room (cover, room · state, title, artist) with one key: Join <room> / Leave. Nothing under 18px; nothing scrolls on the iPad (1024x768) or the Echo (961x601). */
   function spkKiosk(card, root, p) {
     const c = card._config, h = card._hass, rooms = muRooms(c.rooms, c.entity);
-    const med = ce("div", "kmed"), L = ce("div", "cw kcol"), Rc = ce("div", "cw kcol");
+    const med = ce("div", "kmed"), L = ce("div", "cw kcol"), Rc = ce("div", "cw kcol" + (rooms.length ? " kmside" : ""));
     if (!rooms.length) { // as before (no rooms configured)
       L.append(spkNow(p, true), spkTransport(card, p, true), blk("Volume", spkFader(card, p, "big")));
       if (card._speakers.length) Rc.append(lab("Speakers · group or split"), grpRows(card, false), ce("span", "note", grpText(card)));
@@ -2912,16 +2911,12 @@ function jamNowMedia(hass, src) {
     const word = p.off ? OFFLINE : ledBy ? `With the ${ledBy.name}` : p.playing ? "Playing" : p.active ? "Paused" : p.title ? "Idle · last played" : "Idle";
     L.append(muNow(h, p.s, `${here.name} · ${word}`, true), spkTransport(card, p, true), blk("Volume", spkFader(card, p, "big")));
     L.append(muLibKey(() => kioskLibrary(card, {entity: c.entity, name: here.name, rooms, config_entry_id: c.config_entry_id})));
-    // right: the other rooms, Pause all, the speakers that are not a room
-    const orange = !p.playing; // one orange per screen: the own Pause has it while this room plays
-    rooms.slice(0, 2).forEach((r, i) => Rc.append(muRoom(card, here, r, {orange: orange && i === 0, joinKeys: true})));
-    const roomIds = new Set(rooms.map(r => r.entity)), rest = card._speakers.filter(x => !roomIds.has(x.entity));
-    if (rest.length) Rc.append(blk("Other speakers", grpRows(card, false, rest))); // no "This speaker" row: the left column is this speaker
-    Rc.append(muPauseAll(card, muPauseIds(c, rooms))); // at the column's foot, level with Library
+    // right (Isaac, 2026-11-18): the other room's now-playing and one key, Join <room> / Leave; content-height
+    rooms.slice(0, 2).forEach(r => Rc.append(muRoom(card, here, r)));
     med.append(L, Rc); root.append(med);
   }
 
-  /* ---------- kiosk music (2026-11-18): the other room, Pause all music, the Library (full screen) ---------- */
+  /* ---------- kiosk music (2026-11-18): the other room, Join / Leave, the Library (full screen) ---------- */
   /* rooms: [id | {entity, name?}] -> [{entity, name}] without this room */
   function muRooms(list, self) {
     return (Array.isArray(list) ? list : []).map(x => (typeof x === "string" ? {entity: x} : x))
@@ -2973,46 +2968,26 @@ function jamNowMedia(hass, src) {
     b.append(t);
     return b;
   }
-  /* Another room's speaker: cover, "KITCHEN · PLAYING", title · artist, Pause / Play and (joinKeys) Join / Leave.
+  /* Another room's speaker on the Music sheet: cover, "KITCHEN · PLAYING", title, artist, and one key.
      Join = this room listens with that room: media_player.join on the room's player with group_members [this room]
-     (the room leads, its music goes on); Leave = media_player.unjoin this room. When that room listens with this one
-     (this room leads): "Split" = unjoin that room. */
-  function muRoom(card, here, room, o = {}) {
+     (the room leads, its music goes on). Joined either way round the key reads Leave: media_player.unjoin on the member. */
+  function muRoom(card, here, room) {
     const h = card._hass, s = stateObj(h, room.entity), off = dead(s), a = (s && s.attributes) || {};
     const playing = !off && s.state === "playing", active = !off && ["playing", "paused", "buffering"].includes(s.state);
     const rel = muRel(h, here.entity, room.entity), name = muName(h, room);
     const word = off ? OFFLINE : rel === "with" ? "Playing here too" : rel === "leads" ? `With the ${here.name}` : playing ? "Playing" : active ? "Paused" : "Idle";
-    const box = ce("div", "kroom" + (o.home ? " kmhome" : "")); box.dataset.st = playing ? "on" : "off"; box.dataset.room = room.entity;
-    const top = ce(o.open ? "button" : "div", "krt");
-    if (o.open) { top.type = "button"; top.setAttribute("aria-label", `${name} music: ${word}`); top.addEventListener("click", e => { e.stopPropagation(); o.open(); }); }
-    const t = ce("span");
-    t.append(lab(o.home ? name : `${name} · ${word}`), ce("span", "mtitle", a.media_title || (off ? OFFLINE : active ? "" : "Nothing playing")),
+    const box = ce("div", "kroom"); box.dataset.st = playing ? "on" : "off"; box.dataset.room = room.entity;
+    const top = ce("div", "krt"), t = ce("span");
+    t.append(lab(`${name} · ${word}`), ce("span", "mtitle", a.media_title || (off ? OFFLINE : active ? "" : "Nothing playing")),
       ce("span", "msub", [a.media_artist, active ? "" : a.media_title ? "last played" : ""].filter(Boolean).join(" · ")));
-    top.append(muArt(h, muPic(s), playing, o.home ? "sm" : ""), t);
-    box.append(top);
-    const ks = ce("div", "krk");
-    const call = (svc, data) => jamCall(card, card._hass, "media_player", svc, data);
-    ks.append(key(playing ? "Pause" : "Play", playing ? "pause" : "play", () => call("media_play_pause", {entity_id: room.entity}),
-      {cls: "big" + (playing && o.orange ? " or" : ""), key: "room-pp:" + room.entity, aria: `${playing ? "Pause" : "Play"} the ${name}`, disabled: off || (!active && !a.media_title)}));
-    if (o.joinKeys) {
-      const can = !off && jamCanGroup(s) && !dead(stateObj(h, here.entity));
-      if (rel === "with") ks.append(key("Leave", "back", () => call("unjoin", {entity_id: here.entity}), {cls: "big", key: "leave:" + room.entity, aria: `${here.name} stops listening with the ${name}`, pressed: true}));
-      else if (rel === "leads") ks.append(key("Split", "back", () => call("unjoin", {entity_id: room.entity}), {cls: "big", key: "split:" + room.entity, aria: `The ${name} stops listening with the ${here.name}`, pressed: true}));
-      else ks.append(key(`Join ${name}`, "spk", () => call("join", {entity_id: room.entity, group_members: [here.entity]}), {cls: "big", key: "join:" + room.entity, aria: `${here.name} plays what the ${name} plays`, disabled: !can}));
-    }
-    box.append(ks);
-    if (o.joinKeys) box.append(ce("span", "note", rel === "with" ? `The ${here.name} plays what the ${name} plays.` : rel === "leads" ? `The ${name} plays what the ${here.name} plays.`
-      : `Join: the ${here.name} plays what the ${name} plays.`));
+    top.append(muArt(h, muPic(s), playing, ""), t);
+    // one key (Isaac, 2026-11-18): Join <room>; joined (either way round) it reads Leave and splits the group
+    const ks = ce("div", "krk"), call = (svc, data) => jamCall(card, card._hass, "media_player", svc, data);
+    const can = !off && jamCanGroup(s) && !dead(stateObj(h, here.entity));
+    ks.append(rel ? key("Leave", "back", () => call("unjoin", {entity_id: rel === "with" ? here.entity : room.entity}), {cls: "big", key: "leave:" + room.entity, aria: `The ${here.name} and the ${name} play separately again`, pressed: true})
+      : key(`Join ${name}`, "spk", () => call("join", {entity_id: room.entity, group_members: [here.entity]}), {cls: "big", key: "join:" + room.entity, aria: `${here.name} plays what the ${name} plays`, disabled: !can}));
+    box.append(top, ks);
     return box;
-  }
-  /* Pause all music: media_player.media_pause on every listed player that plays (one call); off while none plays. */
-  const muPauseIds = (c, rooms) => [...new Set([].concat(c.pause_all || [c.entity, ...rooms.map(r => r.entity), ...((c.speakers || []).map(x => (typeof x === "string" ? x : x && x.entity)))]).filter(x => typeof x === "string"))];
-  function muPauseAll(card, ids, cls, word) {
-    const h = card._hass, on = ids.filter(id => { const s = stateObj(h, id); return s && s.state === "playing"; });
-    const b = key(word || (on.length ? `Pause all music · ${on.length} playing` : "Pause all music"), "pause",
-      () => jamCall(card, card._hass, "media_player", "media_pause", {entity_id: on}), {cls: "big wide kall" + (cls ? " " + cls : ""), key: "pause-all", disabled: !on.length,
-        aria: on.length ? `Pause all music, ${on.length} playing` : "Pause all music, nothing playing"});
-    return b;
   }
   /* The kiosk home (jam-kiosk `music`), quiet: top left, the first other room that plays or is paused, in the door
      indicator's weight (cover or a dot, "KITCHEN · PLAYING", title · artist, a text Pause/Play key); nothing while it is idle
@@ -3987,6 +3962,7 @@ div.c-rd{cursor:default}
 .c-gr.c-sm{width:72px;height:72px;padding:12px;gap:6px}.c-gr.c-sm i{width:8px;height:8px}
 .c-kmus2 .c-kcol{display:flex;flex-direction:column;gap:14px;height:100%}
 .c-kmus2 .c-kcol > :last-child{margin-top:auto}
+.c-kmus2 .c-kcol.c-kmside{height:auto;align-self:start}.c-kmus2 .c-kmside .c-kroom > :last-child{margin-top:0}
 .c-kmus2 .c-lab{font-size:18px;letter-spacing:.12em}
 .c-kmus2 .c-mtitle{font-size:28px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .c-kmus2 .c-msub{font-size:18px}
@@ -11631,11 +11607,10 @@ register("jam-slider", JamSlider, "Jam Slider", "Strip for numbers, light bright
     default found in the entity registry; false = no Favourite key), config_entry_id? (MA config entry; default found),
     power_action? (Lovelace action for the power corner), poster_height? (px of art above the band, default 150, min 72),
     size? ("kiosk"), rooms?: [media_player id | {entity, name?}] (kiosk-music, 2026-11-18, size kiosk under Hi-Fi: the other
-    rooms' speakers on the Music sheet: cover, title · artist, Pause / Play, Join <room> = media_player.join on the room's
-    player with group_members [this player] (the room leads) / Leave = media_player.unjoin this player; a big Library key
+    rooms' speakers on the Music sheet: cover, title · artist and one key, Join <room> = media_player.join on the room's
+    player with group_members [this player] (the room leads) / Leave = media_player.unjoin; a big Library key
     opens the full-screen kiosk library (search with an on-screen keyboard, playlists, albums, artists, radio, recent; tap =
-    play here, ⋯ = here / another room / both rooms); speakers that are not rooms stay as group rows), pause_all?: [ids]
-    (the "Pause all music" key's players; default this player + rooms + speakers), compact_idle?: true (audit 2026-11-03, opt-in: while the player is not playing / paused the card is
+    play here, ⋯ = here / another room / both rooms); speakers that are not rooms are not listed there), compact_idle?: true (audit 2026-11-03, opt-in: while the player is not playing / paused the card is
     one compact row — source dot + room, "Last played: …", a quiet Play key; tap = panel B — and the full poster card
     comes back while it plays or is paused; not with size kiosk)}
    Card (mockup round 3 "Take 3"): poster (poster cut) = an art area (poster_height, default 150px: the hero, also on a
@@ -11798,7 +11773,6 @@ class JamSpeaker extends JamBase {
     if (c.size !== undefined && !["kiosk", "normal"].includes(c.size)) throw new Error("jam-speaker: size is kiosk or normal");
     if (c.rooms !== undefined && !(Array.isArray(c.rooms) && c.rooms.every(r => typeof (r && typeof r === "object" ? r.entity : r) === "string")))
       throw new Error("jam-speaker: rooms is a list of media_player ids or {entity, name}");
-    if (c.pause_all !== undefined && !(Array.isArray(c.pause_all) && c.pause_all.every(x => typeof x === "string"))) throw new Error("jam-speaker: pause_all is a list of media_player ids");
   }
   setConfig(c) {
     if (this._panel) this._panel.close({silent: true});
@@ -11822,8 +11796,8 @@ class JamSpeaker extends JamBase {
   }
   watched() {
     const c = this._config, rooms = (c.rooms || []).map(r => (r && typeof r === "object" ? r.entity : r));
-    // kiosk-music: the other rooms and the Pause all players; group_members of any player can name this one's leader
-    return [...new Set([c.entity, ...this._speakers.map(x => x.entity), ...rooms, ...(c.pause_all || []), this._favId()].filter(x => typeof x === "string" && x))];
+    // kiosk-music: the other rooms; group_members of any player can name this one's leader
+    return [...new Set([c.entity, ...this._speakers.map(x => x.entity), ...rooms, this._favId()].filter(x => typeof x === "string" && x))];
   }
   css() { return POWER_CSS + JAM_MU_BASE_CSS + JAM_MU_ROWS_CSS + JAM_SPK_CSS + (this._kiosk ? JAM_SPK_KIOSK_CSS : ""); }
   _room() { const c = this._config; return c.name || friendly(this._hass, c.entity); }
