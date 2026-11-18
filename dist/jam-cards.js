@@ -3761,6 +3761,17 @@ button.chip::before{border:1px solid var(--cln);border-radius:999px}
 :host(jam-graph) .mk{stroke:var(--cpl);rx:4px}
 :host(jam-graph) .sq{border-radius:50%}
 :host(jam-graph) .tip{background:var(--cpl);border:1px solid var(--cln);border-radius:10px;font-family:var(--body)}
+/* the range options (round 7): the compact value top right in Jost light, the high / low and guide labels in Plex Mono on
+   the paper, dashed overlays with round dashes, the forecast footer under a hairline */
+:host(jam-graph) .cur.val{font-family:var(--body);font-weight:300;font-size:26px;letter-spacing:0}
+:host(jam-graph) .cur.val small{font:400 15px/1 var(--body);letter-spacing:0;color:var(--cdim)}
+:host(jam-graph) .rlb,:host(jam-graph) .gl{font:500 12px/1 var(--cmono);color:var(--cdim);background:var(--cpl)}
+:host(jam-graph[data-kio]) .rlb,:host(jam-graph[data-kio]) .gl{font-size:15px}
+:host(jam-graph) .rl{stroke:var(--cdim)}
+:host(jam-graph) .ln.ov{stroke-dasharray:4 6}
+:host(jam-graph) .sq.dash{border-radius:0}
+:host(jam-graph) .ft{border-top-color:var(--chair)}
+:host(jam-graph) .ft .fv{font:400 15px/1.3 var(--body)}
 /* the screensaver (its overlay layer): a calm night clock on the navy, no shapes; the photos time chip on the ink */
 .ov{--acc:var(--jam-accent,var(--ink-fg));--acc-fg:var(--ink)}
 .ov .kick{font:500 max(15px,2.5vh)/1.2 var(--cmono);letter-spacing:.16em;text-transform:uppercase;color:var(--sdim)}
@@ -3969,6 +3980,145 @@ class JamAlerts extends JamBase {
 }
 register("jam-alerts", JamAlerts, "Jam Alerts", "Automations & alerts panel: recent runs, watched entities, unavailable count (control room).");
 
+/* ---------- jam-attention: a row of count tiles, calm when all is well (Jam Control v2, 2026-11-17) ----------
+   {type: custom:jam-attention, title? (the group's name for screen readers, default "Needs attention"), tiles: [{entity, name?,
+    attribute?, format?: count|age, unit? (small word after the count), sub? (text under it), sub_entity? / sub_attribute?
+    (a value under it, from the tile's entity or sub_entity), sub_format?: size|mb_gb, sub_unit?, thresholds?: {attention?, alert?}
+    (count: value >= n; age: hours >= n), tone?: attention|alert|calm (a fixed tone for any non-zero value), zero_text?
+    (default "All clear"), navigation_path? | tap_action?}]}
+   Ported from ../jam-home/preview/proto/jam-attention.js (approved in the control-v2 rounds 6 + 7); its keys still work:
+   `items` (= tiles), per tile `attention` / `alert` (= thresholds), `age: {attention_h, alert_h}` (= format: age +
+   thresholds in hours), `calm` (= zero_text).
+   A tile is a button: a Plex Mono label, the count in Jost (a small unit beside it) and an optional sub line; a › mark top
+   right when it does something. Tones: 0 = calm (a hollow dot and "All clear" in dim, no colour); a value under the
+   attention threshold = plain; attention = the ochre left edge + an ochre-tinted hairline; alert = the red left edge + a red
+   edge. format: age reads a timestamp state as a short relative time ("10 h ago"; core of jam-panel's jpAgo) and redraws
+   every minute while attached. Offline (unavailable / missing) = a dashed hollow tile and the word Offline in the alert
+   text colour; unknown = "—" in dim. Layout: auto-fit columns of at least 132px (seven tiles in one row from ~1000px), three
+   per row in a card <= 600px wide (a phone). Tap: tap_action, else navigation_path, else more-info. */
+const JA_TONES = new Set(["attention", "alert", "calm"]);
+class JamAttention extends JamBase {
+  validate(c) {
+    const t = c.tiles || c.items;
+    if (!Array.isArray(t) || !t.length) throw new Error("jam-attention: tiles is required");
+    if (t.some(x => !x || typeof x !== "object" || !x.entity)) throw new Error("jam-attention: every tile needs an entity");
+  }
+  _tiles() { return (this._config.tiles || this._config.items).filter(t => t && t.entity); }
+  watched() { return [...new Set(this._tiles().flatMap(t => (t.sub_entity ? [t.entity, t.sub_entity] : [t.entity])))]; }
+  _lang() { const h = this._hass; return (h && h.locale && h.locale.language) || (h && h.language) || undefined; }
+  _age(t) { return t.format === "age" || (t.format == null && !!t.age); }
+  connectedCallback() {
+    super.connectedCallback();
+    clearInterval(this._tick);
+    // age tiles: "10 h ago" moves on without a state change; redraw once a minute while on the page (released on detach)
+    if (this._config && this._tiles().some(t => this._age(t))) this._tick = setInterval(() => { if (this._hass) { this._sig = null; this._render(false); } }, 60e3);
+  }
+  disconnectedCallback() { clearInterval(this._tick); this._tick = null; super.disconnectedCallback(); }
+  css() { return `
+    .host{container-type:inline-size}
+    .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}
+    .t{position:relative;box-sizing:border-box;width:100%;display:grid;align-content:start;gap:4px;min-height:96px;padding:12px 12px 12px 16px;text-align:left;
+      background:var(--slab);border:1px solid var(--line);border-radius:12px;font-family:var(--body);color:var(--fg);min-width:0}
+    .t.act{cursor:pointer}
+    .t:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+    .t::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:5px;border-radius:0 3px 3px 0;background:transparent}
+    .lb{font:500 12px/1.25 var(--cmono,"IBM Plex Mono",ui-monospace,monospace);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding-right:12px;overflow-wrap:anywhere}
+    .v{font:400 28px/1.05 var(--body);font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
+    .v small{font-size:15px;color:var(--dim)}
+    .s{font:400 13px/1.3 var(--body);color:var(--dim);overflow-wrap:anywhere}
+    .calm .v,.unk .v{font-size:17px;color:var(--dim);padding-top:6px;flex-wrap:nowrap}
+    .calm .v::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--dim);align-self:center}
+    .attention::before{background:var(--ochre)}
+    .attention{border-color:color-mix(in srgb,var(--ochre) 55%,var(--line))}
+    .alert::before{background:var(--red)}
+    .alert{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+    .offline{background:transparent;border:1.5px dashed var(--dim)}
+    .offline .v{font-size:17px;color:var(--alert-text);padding-top:6px}
+    .go{position:absolute;right:10px;top:10px;font:500 12px/1.25 var(--cmono,"IBM Plex Mono",ui-monospace,monospace);color:var(--dim)}
+    @container (max-width:600px){
+      .wrap{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+      .t{min-height:76px;padding:10px 8px 10px 12px}
+      .lb{letter-spacing:.06em}
+      .v{font-size:24px}
+      .calm .v,.unk .v,.offline .v{font-size:15px;padding-top:2px}
+      .v small{font-size:13px}
+    }`; }
+  /* -> {tone: calm|ok|attention|alert|offline|unknown, text, unit} for one tile. */
+  _read(t) {
+    const s = stateObj(this._hass, t.entity);
+    if (!s || s.state === "unavailable") return {tone: "offline", text: OFFLINE};
+    const raw = t.attribute ? s.attributes[t.attribute] : s.state;
+    if (raw == null || raw === "unknown" || raw === "") return {tone: "unknown", text: "—"};
+    const th = t.thresholds || {}, A = th.attention != null ? th.attention : t.attention, L = th.alert != null ? th.alert : t.alert;
+    if (this._age(t)) {
+      const ms = Date.parse(String(raw));
+      if (isNaN(ms)) return {tone: "ok", text: String(raw)};
+      const hrs = (Date.now() - ms) / 3600e3, age = t.age || {};
+      const aH = A != null ? A : age.attention_h, lH = L != null ? L : age.alert_h;
+      const tone = JA_TONES.has(t.tone) && t.tone !== "calm" ? t.tone : lH != null && hrs >= +lH ? "alert" : aH != null && hrs >= +aH ? "attention" : "ok";
+      return {tone, text: jpAgo(ms, this._lang())};
+    }
+    const n = typeof raw === "number" ? raw : Number(String(raw).trim());
+    if (String(raw).trim() === "" || !isFinite(n)) return {tone: "ok", text: String(raw)};
+    if (n === 0) return {tone: "calm", text: t.zero_text || t.calm || "All clear"};
+    const tone = JA_TONES.has(t.tone) ? (t.tone === "calm" ? "ok" : t.tone)
+      : L != null && n >= +L ? "alert" : n >= (A != null ? +A : 1) ? "attention" : "ok";
+    return {tone, text: String(+n.toFixed(2)), unit: t.unit};
+  }
+  /* The sub line: a fixed text, or a value of sub_entity / the tile's entity (sub_attribute), sized with sub_format. */
+  _sub(t) {
+    if (t.sub != null && t.sub !== "") return String(t.sub);
+    if (!t.sub_entity && !t.sub_attribute) return "";
+    const s = stateObj(this._hass, t.sub_entity || t.entity);
+    if (!s) return "";
+    const v = t.sub_attribute ? s.attributes[t.sub_attribute] : s.state;
+    if (v == null || UNAVAILABLE.has(String(v))) return "";
+    const fmt = t.sub_format, n = Number(v);
+    if ((fmt === "size" || fmt === "mb_gb") && isFinite(n)) {
+      const unit = fmt === "mb_gb" ? "MB" : t.sub_unit || (!t.sub_attribute && s.attributes.unit_of_measurement) || "MB";
+      return jaSize(n, unit);
+    }
+    const u = !t.sub_attribute && s.attributes.unit_of_measurement;
+    return u ? `${v} ${u}` : String(v);
+  }
+  render(b) {
+    const c = this._config, h = this._hass;
+    const wrap = el("div", "wrap");
+    wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", c.title || "Needs attention");
+    for (const t of this._tiles()) {
+      const r = this._read(t), name = t.name || friendly(h, t.entity), sub = this._sub(t);
+      const act = t.tap_action || (t.navigation_path ? {action: "navigate", navigation_path: t.navigation_path} : {action: "more-info"});
+      const tile = el(act.action === "none" ? "div" : "button", "t " + r.tone); // tap_action none: a plain tile, no control
+      if (act.action !== "none") tile.type = "button";
+      tile.dataset.tone = r.tone; tile.dataset.entity = t.entity;
+      const v = el("div", "v num", r.text);
+      if (r.unit) v.append(el("small", "", r.unit));
+      tile.append(el("div", "lb", name), v);
+      if (sub) tile.append(el("div", "s num", sub));
+      if (act.action !== "none") {
+        tile.classList.add("act");
+        const go = el("span", "go", "›"); go.setAttribute("aria-hidden", "true"); tile.append(go);
+        bindActions(tile, () => this._hass, {tap_action: act}, t.entity);
+      }
+      tile.setAttribute("aria-label", `${name}: ${r.text}${r.unit ? " " + r.unit : ""}${sub ? ", " + sub : ""}`);
+      wrap.append(tile);
+    }
+    b.append(wrap);
+  }
+  getCardSize() { return 2; }
+  getGridOptions() { return {columns: "full", rows: "auto"}; }
+}
+/* A size in its largest unit >= 1: 2400 MB -> "2.4 GB" (decimal units; KiB / MiB / GiB stay binary). */
+function jaSize(n, unit) {
+  const U = ["B", "kB", "MB", "GB", "TB"], BI = ["B", "KiB", "MiB", "GiB", "TiB"], u = String(unit || "MB");
+  const bin = BI.indexOf(u) > 0, list = bin ? BI : U, f = bin ? 1024 : 1000;
+  let i = list.findIndex(x => x.toLowerCase() === u.toLowerCase()), v = n;
+  if (i < 0) return `${n} ${u}`;
+  while (Math.abs(v) >= f && i < list.length - 1) { v /= f; i++; }
+  return `${Math.abs(v) >= 10 ? Math.round(v) : +v.toFixed(1)} ${list[i]}`;
+}
+register("jam-attention", JamAttention, "Jam Attention", "A row of count tiles: calm when zero, ochre or red edge when something needs attention.");
+
 /* ---------- jam-button: chunky key for launchers, scenes, scripts, stereo keys and openers ----------
    {type: custom:jam-button, entity?, name?, icon?, accent?: colour or room alias | paper | ink (DESIGN "Colour system"),
     color?: HA colour name, show_state?, size?: normal|big, tap_action?, hold_action?, double_tap_action?}
@@ -4106,7 +4256,10 @@ register("jam-button", JamButton, "Jam Button", "Chunky key for launchers, scene
 
 /* ---------- jam-choice: select / input_select as option chips ----------
    {type: custom:jam-choice, entity, name?, options?: [subset/order], columns?, accent? (selected option fill; DESIGN "Colour system")}
-   Options are chips (bottom-right 6px cut): slab2 off, accent fill + ink text when selected. */
+   Options are chips (bottom-right 6px cut): slab2 off, accent fill + ink text when selected.
+   columns (2026-11-17) is the most per row: a narrow card (a phone) drops to as many 92px chips as fit, never wider than its
+   slot. A state that is unknown or not one of the options lights no option and keeps a quiet edge (the options stay
+   usable); only an unavailable or missing entity is red (and its options disabled). */
 class JamChoice extends JamBase {
   validate(c) {
     if (!c.entity || !/^(input_)?select\./.test(c.entity)) throw new Error("jam-choice: entity must be a select or input_select");
@@ -4115,25 +4268,28 @@ class JamChoice extends JamBase {
   css() { return `
     .wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start;min-width:0;max-width:100%}
     .wrap > .label{min-width:0;overflow-wrap:anywhere}
-    .opts{display:grid;grid-template-columns:repeat(var(--cols,auto-fill),minmax(min(var(--min,92px),100%),1fr));gap:8px;min-width:0}
+    .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--min,92px),100%),1fr));gap:8px;min-width:0}
+    .opts.cols{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(var(--min,92px),(100% - (var(--cols) - 1) * 8px) / var(--cols) - .5px)),1fr))}
     .opt{text-align:left}
     .opt > .face{--p-t:12px;--p-b:12px;--p-l:10px;--p-r:10px;min-height:46px;display:flex;align-items:center;
       font-size:.76rem;letter-spacing:calc(.08em * var(--key-track));overflow-wrap:break-word;min-width:0}
     .opt.busy > .face{border-color:var(--acc)}`; }
   render(b) {
     const c = this._config, h = this._hass, s = stateObj(h, c.entity);
-    const {root, face: wrap} = this.paper(c.entity, {face: `wrap stripe s-${s && !UNAVAILABLE.has(s.state) ? "on" : "alert"}`});
+    const off = !s || s.state === "unavailable", all = (s && s.attributes.options) || [];
+    const list = c.options ? c.options.filter(o => all.includes(o)) : all;
+    const known = !!s && list.includes(s.state); // unknown / not an option: nothing lit, a quiet edge
+    const {root, face: wrap} = this.paper(c.entity, {face: `wrap stripe${off ? " s-alert" : known ? " s-on" : ""}`});
     wrap.append(el("div", "label", c.name || friendly(h, c.entity)));
     const box = el("div", "opts");
-    if (c.columns) box.style.setProperty("--cols", String(c.columns));
-    const all = (s && s.attributes.options) || [];
-    const list = c.options ? c.options.filter(o => all.includes(o)) : all;
+    const cols = Math.round(Number(c.columns));
+    if (cols >= 1) { box.classList.add("cols"); box.style.setProperty("--cols", String(cols)); }
     const dom = c.entity.split(".")[0];
     for (const o of list) {
       const on = !!s && s.state === o;
       const btn = cutKey(o, `jam-choice|${c.entity}|${o}`, "opt" + (on ? " on" : ""), "chip");
       btn.setAttribute("aria-pressed", on ? "true" : "false");
-      btn.disabled = !s || UNAVAILABLE.has(s.state);
+      btn.disabled = off;
       btn.onclick = () => { btn.classList.add("busy"); jamCall(btn, h, dom, "select_option", {entity_id: c.entity, option: o}, "choose").then(ok => { if (!ok) btn.classList.remove("busy"); }); };
       box.append(btn);
     }
@@ -4400,7 +4556,25 @@ register("jam-gauge", JamGauge, "Jam Gauge", "Half-disc of cut wedges or a strip
    {type: custom:jam-graph, title?, entities: [id | {entity, name?, color? (1.1.0: a CSS colour for this series, e.g.
     "var(--fg)"; default --s1..--s5 in order)}] (1-5), hours_to_show? (24), style?: line|step|bars,
     show_current? (true), min?, max?, refresh_minutes? (5), height? (1.1.0: the plot's px, default 140 / 170 with several
-    series), accent? (loading placeholder only)}
+    series), accent? (loading placeholder only),
+    Range options (round 7 of the control room, Isaac: outside temperature / humidity "with high and low ranges included"; PM2.5
+    with the WHO guide):
+    overlay?: id | {entity, name?, color?} | a list of them (1-3): extra series drawn dashed, in the same history call,
+      each with its own legend entry (a dashed mark) and tooltip row, e.g. the house's average on the outside graph;
+      bars cards draw an overlay as a line. Default colour: the series colour after the entities'.
+    range?: true | {hours?}: a band between the low and the high of the first entity over the window (or its last
+      `hours`), a dashed line at each, labelled "High 59.4° · 1:06 PM" / "Low 44.5° · 4:46 AM" from the raw history (no
+      bucket means). A range card leaves out the y axis (the labels carry the scale); the domain gets room for the labels.
+    guide? (alias guides): {value, label?, color?} | a list (1-4): a dashed horizontal reference line, labelled at the
+      left (label, else the value and unit), e.g. [{value: 15, label: "WHO 15 µg/m³"}]; inside the domain unless min / max
+      cut it off.
+    footer?: {weather: weather.x, show?: [high_low, rain, humidity] (default [high_low, rain])}: today's daily forecast
+      (weather.get_forecasts, type daily, refetched with the history) under the plot: "Today 59° / 42° · rain 80 %";
+      humidity alone reads "Today 76 %". Nothing known = no footer.
+    show_value?: true: the first entity's current value at the top right in the compact Hi-Fi size (round 7), title
+      at the left; on a several-series card too (its legend stays).
+    Titles keep their units' case (µg/m³ in "PM2.5 · µg/m³"): the series units and common mixed-case units in a
+    title are wrapped like keepUnit does.}
    Axis text: --jam-graph-ax (a look may set it, 12px by default); the margins follow it.
    One history/history_during_period WS call for all entities. Numeric states only, unavailable dropped, ≤240 points per
    series (bucket mean; bars = time-weighted mean per hour). Refetch every refresh_minutes and when a watched state changes,
@@ -4419,6 +4593,33 @@ function jamGraphTime(h) {
   try { const o = new Intl.DateTimeFormat(loc, {hour: "numeric"}).resolvedOptions(); h12 = o.hourCycle ? /h1[12]/.test(o.hourCycle) : o.hour12; } catch (e) { h12 = undefined; }
   return {loc, h12};
 }
+/* Mixed-case units a title may carry besides its series' own (matched as whole words, µ / μ alike). */
+const JAM_GRAPH_UNITS = ["µg/m³", "mg/m³", "ppm", "ppb", "kWh", "Wh", "kW", "hPa", "inHg", "mph", "km/h", "m/s", "mm", "dB"];
+const JAM_GRAPH_FOOT = ["high_low", "rain", "humidity"];
+/* A title node (div.label) whose units keep their case: each whole-word unit -> <span class="unit"> (core's keepUnit does a
+   trailing unit; a graph title carries one in the middle too: "PM2.5 · µg/m³ · 24 h"). textContent stays the title. */
+function jamGraphTitle(text, units) {
+  const node = el("div", "label"), t = String(text), mu = s => s.replace(/µ/g, "μ"), T = mu(t), marks = [];
+  const us = [...new Set(units.filter(u => typeof u === "string" && u.trim()).map(u => mu(u.trim())))].sort((a, b) => b.length - a.length);
+  for (const u of us) {
+    for (let i = T.indexOf(u); i >= 0; i = T.indexOf(u, i + u.length)) {
+      const a = T[i - 1], b = T[i + u.length];
+      if ((i === 0 || /[\s·(\d]/.test(a)) && (b === undefined || /[\s·),.:;]/.test(b)) && !marks.some(m => i < m[0] + m[1] && m[0] < i + u.length)) marks.push([i, u.length]);
+    }
+  }
+  if (!marks.length) { node.textContent = t; return node; }
+  marks.sort((a, b) => a[0] - b[0]);
+  let p = 0;
+  for (const [i, n] of marks) { if (i > p) node.append(t.slice(p, i)); node.append(el("span", "unit", t.slice(i, i + n))); p = i + n; }
+  if (p < t.length) node.append(t.slice(p));
+  return node;
+}
+/* A series item (string | {entity, name?, color?}) -> {entity, name, color} or null. */
+function jamGraphItem(x) {
+  const id = typeof x === "string" ? x : x && x.entity;
+  if (typeof id !== "string" || !id.includes(".")) return null;
+  return {entity: id, name: typeof x === "object" ? x.name : undefined, color: typeof x === "object" && typeof x.color === "string" && x.color ? x.color : undefined};
+}
 function jamGraphSvg(tag, attrs, cls) {
   const e = document.createElementNS(JAM_GRAPH_NS, tag);
   if (cls) e.setAttribute("class", cls);
@@ -4429,22 +4630,50 @@ class JamGraph extends JamBase {
   constructor() { super(); this._tok = 0; this._last = 0; this._lastQ = null; this._data = null; this._hover = null; }
   /* Never throws: a broken config renders as an in-card error (one bad card must not break a dashboard). */
   validate(c) {
-    this._err = null; this._ents = [];
+    this._err = null; this._ents = []; this._ovs = []; this._range = null; this._guides = []; this._foot = null;
     const list = c.entities;
     if (!Array.isArray(list) || !list.length) { this._err = "entities: list 1-5 sensors"; return; }
     if (list.length > 5) { this._err = `${list.length} series: max 5 — fold into fewer series`; return; }
     for (const x of list) {
-      const id = typeof x === "string" ? x : x && x.entity;
-      if (typeof id !== "string" || !id.includes(".")) { this._err = "entities: each item is an entity id or {entity, name}"; return; }
-      this._ents.push({entity: id, name: typeof x === "object" ? x.name : undefined, color: typeof x === "object" && typeof x.color === "string" && x.color ? x.color : undefined});
+      const it = jamGraphItem(x);
+      if (!it) { this._err = "entities: each item is an entity id or {entity, name}"; return; }
+      this._ents.push(it);
     }
     if (c.style !== undefined && !JAM_GRAPH_STYLES.includes(c.style)) { this._err = "style: line, step or bars"; return; }
     if (c.hours_to_show !== undefined && !(+c.hours_to_show > 0)) { this._err = "hours_to_show: a positive number"; return; }
+    const many = v => v === undefined || v === null ? [] : Array.isArray(v) ? v : [v];
+    const ov = many(c.overlay);
+    if (ov.length > 3) { this._err = `overlay: ${ov.length} series, max 3`; return; }
+    for (const x of ov) {
+      const it = jamGraphItem(x);
+      if (!it) { this._err = "overlay: an entity id or {entity, name, color} (or a list of them)"; return; }
+      this._ovs.push(it);
+    }
+    if (c.range !== undefined && c.range !== null && c.range !== false) {
+      const r = c.range;
+      if (r !== true && !(typeof r === "object" && !Array.isArray(r) && (r.hours === undefined || +r.hours > 0))) { this._err = "range: true or {hours: a positive number}"; return; }
+      this._range = {hours: r !== true && r.hours !== undefined ? +r.hours : null};
+    }
+    const gd = many(c.guide !== undefined ? c.guide : c.guides);
+    if (gd.length > 4) { this._err = `guide: ${gd.length} lines, max 4`; return; }
+    for (const x of gd) {
+      const v = x && typeof x === "object" ? x.value : x;
+      if (v === undefined || v === null || v === "" || typeof v === "boolean" || !isFinite(+v)) { this._err = "guide: {value: a number, label?} (or a list of them)"; return; }
+      this._guides.push({value: +v, label: x && typeof x === "object" && x.label != null ? String(x.label) : "", color: x && typeof x.color === "string" && x.color ? x.color : ""});
+    }
+    if (c.footer !== undefined && c.footer !== null && c.footer !== false) {
+      const f = c.footer, w = f && typeof f === "object" ? f.weather : null, show = f && f.show !== undefined ? many(f.show) : ["high_low", "rain"];
+      if (typeof w !== "string" || !w.startsWith("weather.")) { this._err = "footer: {weather: weather.x, show?: [high_low, rain, humidity]}"; return; }
+      if (!show.length || show.some(s => !JAM_GRAPH_FOOT.includes(s))) { this._err = "footer show: high_low, rain and / or humidity"; return; }
+      this._foot = {weather: w, show: JAM_GRAPH_FOOT.filter(s => show.includes(s))};
+    }
   }
   setConfig(c) {
     super.setConfig(c);
-    const q = this._err ? null : JSON.stringify([this._ents.map(e => e.entity), this._hours(), this._style()]);
-    if (q !== this._q) { this._q = q; this._data = null; this._tok++; this._render(false); }
+    // the query: entities, window, style (+ overlays, the range's span and the footer's weather when set: older configs keep their key)
+    const ext = this._err ? [] : [this._ovs.map(e => e.entity), this._range ? this._rangeHours() : null, this._foot ? this._foot.weather : null];
+    const q = this._err ? null : JSON.stringify([this._ents.map(e => e.entity), this._hours(), this._style(), ...(ext.some(x => x !== null && !(Array.isArray(x) && !x.length)) ? ext : [])]);
+    if (q !== this._q) { this._q = q; this._data = null; this._fc = null; this._tok++; this._render(false); }
     if (this.isConnected) { this._arm(); this._kick(); }
   }
   set hass(h) {
@@ -4460,8 +4689,9 @@ class JamGraph extends JamBase {
   /* toLocaleTimeString(…) for axis + tooltip, following hass.locale.time_format. */
   _time(t) { const f = jamGraphTime(this._hass); return new Date(t).toLocaleTimeString(f.loc, {hour: f.h12 ? "numeric" : "2-digit", minute: "2-digit", hour12: f.h12}); }
   get hass() { return super.hass; }
-  watched() { return this._err ? [] : this._ents.map(e => e.entity); }
+  watched() { return this._err ? [] : [...this._ents, ...this._ovs].map(e => e.entity); }
   _hours() { return +this._config.hours_to_show > 0 ? +this._config.hours_to_show : 24; }
+  _rangeHours() { return this._range && this._range.hours ? Math.min(this._range.hours, this._hours()) : this._hours(); }
   _style() { return this._config.style || "line"; }
   connectedCallback() {
     super.connectedCallback();
@@ -4489,22 +4719,41 @@ class JamGraph extends JamBase {
     if (!this._pending) this._pending = setTimeout(() => { this._pending = null; this._kick(); }, wait);
   }
   async _fetch() {
-    const ids = this._ents.map(e => e.entity), tok = ++this._tok, style = this._style();
+    const ids = this._ents.map(e => e.entity), ovs = this._ovs.map(e => e.entity), tok = ++this._tok, style = this._style();
     const t1 = Date.now(), t0 = t1 - this._hours() * 3600e3;
     this._last = t1; this._lastQ = this._q;
+    if (this._foot) this._forecast(tok);
     let res;
     try {
       if (typeof this._hass.callWS !== "function") throw new Error("no callWS");
       res = await this._hass.callWS({type: "history/history_during_period", start_time: new Date(t0).toISOString(), end_time: new Date(t1).toISOString(),
-        entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false});
+        entity_ids: [...new Set([...ids, ...ovs])], minimal_response: true, no_attributes: true, significant_changes_only: false});
     } catch (e) { res = null; }
     if (tok !== this._tok) return; /* config changed meanwhile */
-    this._data = {t0, t1, o: JamGraph.origin(t0), series: ids.map(id => JamGraph.prep(res && res[id], t0, t1, style, this._hours()))};
+    const ovStyle = style === "bars" ? "line" : style;
+    this._data = {t0, t1, o: JamGraph.origin(t0), series: ids.map(id => JamGraph.prep(res && res[id], t0, t1, style, this._hours())),
+      ovStyle, ov: ovs.map(id => JamGraph.prep(res && res[id], t0, t1, ovStyle, this._hours())),
+      range: this._range ? JamGraph.extremes(JamGraph.raw(res && res[ids[0]], t0, t1), Math.max(t0, t1 - this._rangeHours() * 3600e3), t1) : null};
     this._render(false);
   }
-  /* History rows -> [[ms, value]] sorted, numeric only, clamped to [t0, t1]; downsampled to ≤240 points. Line/step get a
-     final point at t1 (the state holds until now); bars get one time-weighted mean per clock hour (null where nothing known). */
-  static prep(rows, t0, t1, style, hours) {
+  /* Today's daily forecast for the footer: weather.get_forecasts (type daily) as a response action over callWS (any user
+     may call it). A failure keeps the last answer (none at first: no footer). */
+  async _forecast(tok) {
+    const w = this._foot.weather;
+    let f = null;
+    try {
+      const r = await this._hass.callWS({type: "call_service", domain: "weather", service: "get_forecasts", service_data: {type: "daily"}, target: {entity_id: w}, return_response: true});
+      const list = r && r.response && r.response[w] && r.response[w].forecast;
+      if (Array.isArray(list) && list.length) {
+        const d = new Date(), key = x => { const t = new Date(x.datetime); return isFinite(+t) ? t.toDateString() : ""; };
+        f = list.find(x => key(x) === d.toDateString()) || list[0];
+      }
+    } catch (e) { f = undefined; }
+    if (tok !== this._tok || !this._foot || this._foot.weather !== w) return;
+    if (f !== undefined) { this._fc = f; this._render(false); }
+  }
+  /* History rows -> [[ms, value]] sorted, numeric only, clamped to [t0, t1] (unavailable / non-numeric dropped). */
+  static raw(rows, t0, t1) {
     const raw = [];
     for (const r of Array.isArray(rows) ? rows : []) {
       const s = r.s !== undefined ? r.s : r.state;
@@ -4515,7 +4764,25 @@ class JamGraph extends JamBase {
       if (!isFinite(ts)) continue;
       raw.push([Math.min(t1, Math.max(t0, ts)), v]);
     }
-    raw.sort((a, b) => a[0] - b[0]);
+    return raw.sort((a, b) => a[0] - b[0]);
+  }
+  /* Low and high of raw points over [from, to]: the value held at `from` counts (at `from`); ties keep the earliest.
+     -> {from, to, lo: [ms, v], hi: [ms, v]} or null. */
+  static extremes(raw, from, to) {
+    let lo = null, hi = null, held = null;
+    for (const p of raw) {
+      if (p[0] < from) { held = p; continue; }
+      if (p[0] > to) break;
+      if (!lo || p[1] < lo[1]) lo = p;
+      if (!hi || p[1] > hi[1]) hi = p;
+    }
+    if (held) { const h = [from, held[1]]; if (!lo || h[1] <= lo[1]) lo = h; if (!hi || h[1] >= hi[1]) hi = h; }
+    return lo && hi ? {from, to, lo, hi} : null;
+  }
+  /* History rows -> [[ms, value]] sorted, numeric only, clamped to [t0, t1]; downsampled to ≤240 points. Line/step get a
+     final point at t1 (the state holds until now); bars get one time-weighted mean per clock hour (null where nothing known). */
+  static prep(rows, t0, t1, style, hours) {
+    const raw = JamGraph.raw(rows, t0, t1);
     if (!raw.length) return [];
     if (style === "bars") {
       const per = JamGraph.per(hours), o = JamGraph.origin(t0), n = Math.max(1, Math.ceil((t1 - o) / per));
@@ -4575,15 +4842,30 @@ class JamGraph extends JamBase {
     return {lo: fixLo ? lo : a, hi: fixHi ? hi : b, ticks, dec};
   }
   _lang() { const h = this._hass; return (h && h.locale && h.locale.language) || (h && h.language) || undefined; }
-  _num(id, v) {
+  /* raw (show_value): without a display precision the state's own decimals, up to the magnitude rule ("72" stays 72) */
+  _num(id, v, raw) {
     const e = this._hass && this._hass.entities && this._hass.entities[id];
     const p = e && typeof e.display_precision === "number" ? e.display_precision : null;
-    const d = p !== null ? p : Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2;
+    let d = p !== null ? p : Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2;
+    if (p === null && typeof raw === "string") d = Math.min(d, (raw.trim().split(".")[1] || "").length);
     return v.toLocaleString(this._lang(), {minimumFractionDigits: d, maximumFractionDigits: d});
   }
   _unit(id) { const s = stateObj(this._hass, id); return (s && s.attributes.unit_of_measurement) || ""; }
   _name(e) { return e.name || friendly(this._hass, e.entity); }
   _col(i) { const e = this._ents[i]; return (e && e.color) || `var(--s${i + 1})`; }
+  /* an overlay's colour: its own, else the series colour after the entities' (wrapping at --s5) */
+  _ocol(j) { const e = this._ovs[j]; return (e && e.color) || `var(--s${(this._ents.length + j) % 5 + 1})`; }
+  /* A range / guide label value: the display precision, else no trailing zeros ("59.4°", "96 %", "15 µg/m³"); a degree
+     unit hugs the number and drops its letter. */
+  _short(id, v) {
+    const e = this._hass && this._hass.entities && this._hass.entities[id], u = this._unit(id);
+    const p = e && typeof e.display_precision === "number" ? e.display_precision : null;
+    const d = p !== null ? p : Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2;
+    const n = v.toLocaleString(this._lang(), {minimumFractionDigits: p !== null ? p : 0, maximumFractionDigits: d});
+    return u ? (u.startsWith("°") ? n + "°" : `${n} ${u}`) : n;
+  }
+  /* range label time: the clock time, with the weekday when the range spans more than a day */
+  _when(t) { return (this._rangeHours() > 24 ? new Date(t).toLocaleDateString(this._lang(), {weekday: "short"}) + " " : "") + this._time(t); }
   /* The axis text size (px): --jam-graph-ax on the card (a look's), else 12. */
   _axPx() { try { const v = parseFloat(getComputedStyle(this).getPropertyValue("--jam-graph-ax")); return v >= 8 && v <= 40 ? v : 12; } catch (e) { return 12; } }
   css() { return `
@@ -4615,7 +4897,19 @@ class JamGraph extends JamBase {
     .tip[hidden]{display:none}
     .tip .label{grid-column:1/-1}
     .tip .v{text-align:right;font-weight:600}
-    .err{display:grid;gap:6px}`; }
+    .err{display:grid;gap:6px}
+    .cur.val{font-size:calc(1.75rem * var(--num-scale));line-height:1}
+    .cur.val small{font-size:max(12px,.82rem);margin-left:2px}
+    .sq.dash{width:14px;height:0;background:none;border-top:2px dashed var(--c)}
+    .band{fill-opacity:.14;stroke:none}
+    .rl,.gd{stroke-width:1;stroke-dasharray:4 4;shape-rendering:crispEdges}
+    .rl{stroke:var(--dim)}
+    .ln.ov{stroke-dasharray:6 5;stroke-linecap:butt}
+    .rlb,.gl{position:absolute;font:500 max(12px,.72rem)/1 var(--body);color:var(--dim);background:var(--slab);padding:1px 0 1px 4px;white-space:nowrap;pointer-events:none}
+    .gl{padding:1px 4px 1px 0}
+    .rlb b,.gl b{font-weight:600;color:var(--fg)}
+    .ft{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line)}
+    .ft .fv{font:500 max(15px,.9rem)/1.3 var(--body);color:var(--fg)}`; }
   render(b) {
     const c = this._config, h = this._hass;
     this._plot = null;
@@ -4625,39 +4919,59 @@ class JamGraph extends JamBase {
       b.append(root); return;
     }
     const {root, face} = this.paper(c.title || this._ents[0].entity, {face: "g"});
-    const multi = this._ents.length > 1, show = c.show_current !== false;
-    if (!multi) {
-      const e = this._ents[0], s = stateObj(h, e.entity);
-      const top = el("div", "top"), one = el("div", "one");
-      one.append(el("div", "label", c.title || this._name(e)));
-      top.append(one);
-      if (show && s) {
-        const v = Number(s.state), num = s.state !== "" && isFinite(v);
-        const cur = el("button", "cur num" + (num ? "" : " none"), num ? this._num(e.entity, v) : "—");
-        if (num && this._unit(e.entity)) cur.append(el("small", "", this._unit(e.entity)));
-        cur.title = this._name(e); cur.onclick = () => moreInfo(this, e.entity);
-        top.append(cur);
+    const multi = this._ents.length > 1, show = c.show_current !== false, big = c.show_value === true, ovs = this._ovs;
+    const units = [...this._ents, ...ovs].map(e => this._unit(e.entity)).concat(JAM_GRAPH_UNITS);
+    /* the big current value of the first entity (single series: show_current; show_value: also on several series, compact) */
+    const curOf = e => {
+      const s = stateObj(h, e.entity);
+      if (!s) return null;
+      const v = Number(s.state), num = s.state !== "" && isFinite(v);
+      const cur = el("button", "cur num" + (num ? "" : " none") + (big ? " val" : ""), num ? this._num(e.entity, v, big ? s.state : null) : "—");
+      if (num && this._unit(e.entity)) cur.append(el("small", "", this._unit(e.entity)));
+      cur.title = this._name(e); cur.onclick = () => moreInfo(this, e.entity);
+      return cur;
+    };
+    /* a legend entry: series mark (an overlay's is dashed), name, current value (show_current; not beside the big one) */
+    const entry = (e, col, dash, value) => {
+      const s = stateObj(h, e.entity), btn = el("button");
+      const sq = el("span", dash ? "sq dash" : "sq"); sq.style.setProperty("--c", col); sq.setAttribute("aria-hidden", "true");
+      btn.append(sq, el("span", "", this._name(e)));
+      if (value && s) {
+        const v = Number(s.state);
+        btn.append(keepUnit(el("span", "v num", s.state !== "" && isFinite(v) ? `${this._num(e.entity, v)}${this._unit(e.entity) ? " " + this._unit(e.entity) : ""}` : fmtState(h, s)), s));
       }
+      btn.onclick = () => moreInfo(this, e.entity);
+      return btn;
+    };
+    const legend = (list, first) => {
+      const lg = el("div", "lg");
+      list.forEach((e, i) => lg.append(entry(e, this._col(i), false, show && !(i === 0 && first))));
+      ovs.forEach((e, j) => lg.append(entry(e, this._ocol(j), true, show)));
+      return lg;
+    };
+    if (!multi) {
+      const e = this._ents[0];
+      const top = el("div", "top"), one = el("div", "one");
+      one.append(jamGraphTitle(c.title || this._name(e), units));
+      top.append(one);
+      const cur = show || big ? curOf(e) : null;
+      if (cur) top.append(cur);
+      if (ovs.length) one.append(legend(this._ents, !!cur));
       face.append(top);
     } else {
-      if (c.title) face.append(el("div", "label", c.title));
-      const lg = el("div", "lg");
-      this._ents.forEach((e, i) => {
-        const s = stateObj(h, e.entity), btn = el("button");
-        const sq = el("span", "sq"); sq.style.setProperty("--c", this._col(i)); sq.setAttribute("aria-hidden", "true");
-        btn.append(sq, el("span", "", this._name(e)));
-        if (show && s) {
-          const v = Number(s.state);
-          btn.append(keepUnit(el("span", "v num", s.state !== "" && isFinite(v) ? `${this._num(e.entity, v)}${this._unit(e.entity) ? " " + this._unit(e.entity) : ""}` : fmtState(h, s)), s));
-        }
-        btn.onclick = () => moreInfo(this, e.entity);
-        lg.append(btn);
-      });
-      face.append(lg);
+      if (big) {
+        const top = el("div", "top"), cur = curOf(this._ents[0]);
+        top.append(jamGraphTitle(c.title || "", units));
+        if (cur) top.append(cur);
+        face.append(top);
+      } else if (c.title) face.append(jamGraphTitle(c.title, units));
+      face.append(legend(this._ents, false));
     }
     const H = +c.height > 0 ? Math.round(+c.height) : multi ? 170 : 140, plot = el("div", "plot");
     plot.style.height = H + "px";
     face.append(plot);
+    const ft = this._footer();
+    if (ft) face.append(ft);
     b.append(root);
     const d = this._data;
     if (!d) { plot.classList.add("empty"); plot.append(motif("empty", this, "jam-graph|" + this._q)); plot.setAttribute("aria-busy", "true"); return; }
@@ -4665,7 +4979,9 @@ class JamGraph extends JamBase {
     this._plot = plot; this._H = H;
     plot.tabIndex = 0;
     plot.setAttribute("role", "img");
-    plot.setAttribute("aria-label", `${c.title || this._ents.map(e => this._name(e)).join(", ")}: last ${this._hours()} h`);
+    const rg = d.range, id0 = this._ents[0].entity;
+    plot.setAttribute("aria-label", `${c.title || this._ents.map(e => this._name(e)).join(", ")}: last ${this._hours()} h` +
+      (rg ? `; high ${this._short(id0, rg.hi[1])} at ${this._when(rg.hi[0])}, low ${this._short(id0, rg.lo[1])} at ${this._when(rg.lo[0])}` : ""));
     plot.addEventListener("pointermove", e => this._point(e.clientX));
     plot.addEventListener("pointerdown", e => this._point(e.clientX));
     plot.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") this._hide(); });
@@ -4680,30 +4996,69 @@ class JamGraph extends JamBase {
     });
     this._draw();
   }
-  /* Geometry for the current width: margins, scales, bars bucket size. */
+  /* The forecast footer: "Today" + "59° / 42° · rain 80 %" (humidity alone: "76 %"), or null while nothing is known. */
+  _footer() {
+    const f = this._foot && this._fc;
+    if (!f) return null;
+    const n = v => v !== undefined && v !== null && v !== "" && isFinite(+v), r = v => Math.round(+v).toLocaleString(this._lang()), parts = [];
+    for (const k of this._foot.show) {
+      if (k === "high_low" && n(f.temperature)) parts.push(`${r(f.temperature)}°` + (n(f.templow) ? ` / ${r(f.templow)}°` : ""));
+      if (k === "rain" && n(f.precipitation_probability)) parts.push(`rain ${r(f.precipitation_probability)} %`);
+      if (k === "humidity" && n(f.humidity)) parts.push(this._foot.show.length > 1 ? `humidity ${r(f.humidity)} %` : `${r(f.humidity)} %`);
+    }
+    if (!parts.length) return null;
+    const ft = el("div", "ft");
+    ft.append(el("span", "label", "Today"), el("span", "fv num", parts.join(" · ")));
+    return ft;
+  }
+  /* Geometry for the current width: margins, scales, bars bucket size. The domain covers the series, the overlays, the
+     guides and the range; a range card has no y axis and keeps a label's height free above the high and below the low. */
   _geo() {
-    const c = this._config, d = this._data, style = this._style(), W = this._w, H = this._H;
+    const c = this._config, d = this._data, style = this._style(), W = this._w, H = this._H, rg = d.range;
     let lo = Infinity, hi = -Infinity;
-    for (const s of d.series) for (const p of s) if (p[1] !== null) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+    const take = v => { if (v !== null && isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } };
+    for (const s of d.series) for (const p of s) take(p[1]);
+    for (const s of d.ov || []) for (const p of s) take(p[1]);
+    for (const gd of this._guides) take(gd.value);
+    if (rg) { take(rg.lo[1]); take(rg.hi[1]); }
     if (style === "bars") { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
     const num = v => v !== undefined && v !== null && v !== "" && isFinite(+v);
     const fixLo = num(c.min), fixHi = num(c.max);
     if (fixLo) lo = +c.min;
     if (fixHi) hi = +c.max;
-    const tk = JamGraph.ticks(lo, hi, fixLo, fixHi);
+    const fs = this._axPx(), mr = 4, mt = 8, mb = Math.round(fs + 8), L = Math.round(fs + 5); // L: a range / guide label's height
+    let tk, ml;
+    if (rg) {
+      if (!(hi > lo)) { const dd = Math.abs(lo) * .05 || 1; if (!fixLo) lo -= dd; if (!fixHi) hi += dd; if (!(hi > lo)) hi = lo + 2 * dd; }
+      const P = H - mt - mb;
+      if (P > 3 * L) { const pad = (hi - lo) * L / (P - 2 * L); if (!fixLo) lo -= pad; if (!fixHi) hi += pad; }
+      tk = {lo, hi, ticks: [], dec: 0}; ml = 4;
+    } else {
+      tk = JamGraph.ticks(lo, hi, fixLo, fixHi);
+      ml = 8 + Math.max(...tk.ticks.map(v => v.toLocaleString(this._lang(), {minimumFractionDigits: tk.dec, maximumFractionDigits: tk.dec}).length)) * Math.round(fs * .75); // 9px a digit at 12px (type floor)
+    }
     const fmt = v => v.toLocaleString(this._lang(), {minimumFractionDigits: tk.dec, maximumFractionDigits: tk.dec});
-    const fs = this._axPx(), ml = 8 + Math.max(...tk.ticks.map(v => fmt(v).length)) * Math.round(fs * .75), mr = 4, mt = 8, mb = Math.round(fs + 8); // 9px a digit at 12px (type floor)
     const per = JamGraph.per(this._hours());
     const x = t => ml + (t - d.t0) / (d.t1 - d.t0) * (W - ml - mr);
     const y = v => mt + (tk.hi - Math.min(tk.hi, Math.max(tk.lo, v))) / (tk.hi - tk.lo) * (H - mt - mb);
-    return {W, H, ml, mr, mt, mb, x, y, tk, fmt, per, style};
+    return {W, H, ml, mr, mt, mb, L, x, y, tk, fmt, per, style};
+  }
+  /* A line / step path through pts ([[ms, v]]) on the geometry g. */
+  static path(pts, g, style) {
+    let p = `M${g.x(pts[0][0]).toFixed(1)} ${g.y(pts[0][1]).toFixed(1)}`;
+    for (let j = 1; j < pts.length; j++) {
+      const xx = g.x(pts[j][0]).toFixed(1), yy = g.y(pts[j][1]).toFixed(1);
+      p += style === "step" ? `H${xx}V${yy}` : `L${xx} ${yy}`;
+    }
+    if (pts.length === 1) p += `H${(g.x(pts[0][0]) + .1).toFixed(1)}`;
+    return p;
   }
   _draw() {
     const plot = this._plot, d = this._data;
     if (!plot || !d) return;
     this._w = Math.round(plot.clientWidth);
     if (!this._w) return;
-    const g = this._geo(), {W, H, ml, mr, mt, mb, x, y} = g;
+    const g = this._geo(), {W, H, ml, mr, mt, mb, L, x, y} = g, labels = [];
     const svg = jamGraphSvg("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, "aria-hidden": "true"});
     for (const v of g.tk.ticks) {
       const yy = Math.round(y(v)) + .5;
@@ -4725,7 +5080,38 @@ class JamGraph extends JamBase {
       t.textContent = txt; lastR = xx + half;
       svg.append(t);
     }
+    const id0 = this._ents[0].entity, top = H - mb;
+    /* a label in the plot (HTML over the svg, on the paper colour): above its line, or below it where the top is near */
+    const label = (cls, yy, at, below, parts) => {
+      const s = el("span", cls);
+      s.append(el("b", "", parts[0]));
+      if (parts[1]) s.append(" · " + parts[1]);
+      s.style.top = Math.round(below ? yy + 3 : yy - L + 2) + "px";
+      s.style[at === "left" ? "left" : "right"] = (at === "left" ? ml + 4 : mr) + "px";
+      labels.push(s); return s;
+    };
+    /* the range: the band from low to high over its span, a dashed line at each, "High 59.4° · 1:06 PM" / "Low …" */
+    const rg = d.range;
+    if (rg) {
+      const col = this._col(0), x0 = x(rg.from), x1 = x(rg.to), yh = y(rg.hi[1]), yl = y(rg.lo[1]);
+      svg.append(jamGraphSvg("rect", {x: x0.toFixed(1), y: yh.toFixed(1), width: Math.max(0, x1 - x0).toFixed(1), height: Math.max(0, yl - yh).toFixed(1), fill: col}, "band"));
+      for (const yy of [yh, yl]) { const r = Math.round(yy) + .5; svg.append(jamGraphSvg("line", {x1: x0.toFixed(1), x2: x1.toFixed(1), y1: r, y2: r}, "rl")); }
+      const hiBelow = yh - L < 0, loAbove = yl + L > top + 2;
+      label("rlb hi", yh, "right", hiBelow, [`High ${this._short(id0, rg.hi[1])}`, this._when(rg.hi[0])]);
+      // both labels pushed inside a band too thin for two: the low one goes to the left
+      const lowAt = hiBelow && loAbove && yl - yh < 2 * L + 4 ? "left" : "right";
+      label("rlb lo", yl, lowAt, !loAbove, [`Low ${this._short(id0, rg.lo[1])}`, this._when(rg.lo[0])]);
+    }
+    /* guides: a dashed reference line, labelled at the left (the label, else the value and unit) */
+    for (const gd of this._guides) {
+      if (gd.value < g.tk.lo || gd.value > g.tk.hi) continue;
+      const yy = Math.round(y(gd.value)) + .5;
+      svg.append(jamGraphSvg("line", {x1: ml, x2: W - mr, y1: yy, y2: yy, stroke: gd.color || "var(--dim)"}, "gd"));
+      label("gl", yy, "left", yy - L < 0, [gd.label || this._short(id0, gd.value)]);
+    }
     const n = d.series.length;
+    /* overlays: dashed lines (under the series) */
+    (d.ov || []).forEach((pts, j) => { if (pts.length) svg.append(jamGraphSvg("path", {d: JamGraph.path(pts, g, d.ovStyle), stroke: this._ocol(j), "data-ov": pts.length}, "ln ov")); });
     /* R10 hook: a look may draw the series itself (motif "graph": Pulsar's stacked ridge lines); it returns one y scale per
        series for the crosshair marks. Poster's motif returns null and the series are drawn here. */
     const own = motif("graph", this, svg, d, g);
@@ -4745,20 +5131,15 @@ class JamGraph extends JamBase {
         svg.append(gp); return;
       }
       if (!pts.length) return;
-      let p = `M${x(pts[0][0]).toFixed(1)} ${y(pts[0][1]).toFixed(1)}`;
-      for (let j = 1; j < pts.length; j++) {
-        const xx = x(pts[j][0]).toFixed(1), yy = y(pts[j][1]).toFixed(1);
-        p += g.style === "step" ? `H${xx}V${yy}` : `L${xx} ${yy}`;
-      }
-      if (pts.length === 1) p += `H${(x(pts[0][0]) + .1).toFixed(1)}`;
-      svg.append(jamGraphSvg("path", {d: p, stroke: col, "data-n": pts.length}, "ln"));
+      svg.append(jamGraphSvg("path", {d: JamGraph.path(pts, g, g.style), stroke: col, "data-n": pts.length}, "ln"));
     });
     const xh = jamGraphSvg("g", {visibility: "hidden"}, "cross");
     xh.append(jamGraphSvg("line", {y1: mt, y2: H - mb}, "xh"));
     d.series.forEach((_, i) => xh.append(jamGraphSvg("rect", {width: 8, height: 8, fill: this._col(i)}, "mk")));
+    (d.ov || []).forEach((_, j) => xh.append(jamGraphSvg("rect", {width: 8, height: 8, fill: this._ocol(j)}, "mk")));
     svg.append(xh);
     plot.textContent = "";
-    plot.append(svg);
+    plot.append(svg, ...labels);
     this._g = g; this._xh = xh;
     this._tip = el("div", "tip"); this._tip.hidden = true; this._tip.setAttribute("role", "status");
     plot.append(this._tip);
@@ -4783,12 +5164,16 @@ class JamGraph extends JamBase {
     if (g.style === "bars") { const a = d.o + Math.floor((t - d.o) / g.per) * g.per; when = `${this._time(a)}–${this._time(Math.min(d.t1, a + g.per))}`; }
     tip.append(el("div", "label num", when));
     const marks = this._xh.querySelectorAll("rect");
-    d.series.forEach((pts, i) => {
-      const e = this._ents[i], v = JamGraph.at(pts, t, g.style, d.o, g.per);
-      const sq = el("span", "sq"); sq.style.setProperty("--c", this._col(i));
+    // the series, then the overlays (a dashed mark; overlays are lines on a bars card, on the shared y scale)
+    const rows = d.series.map((pts, i) => ({pts, e: this._ents[i], col: this._col(i), style: g.style, ys: g.ys ? g.ys[i] : g.y, dash: false}))
+      .concat((d.ov || []).map((pts, j) => ({pts, e: this._ovs[j], col: this._ocol(j), style: d.ovStyle, ys: g.y, dash: true})));
+    rows.forEach(({pts, e, col, style, ys, dash}, i) => {
+      const v = JamGraph.at(pts, t, style, d.o, g.per);
+      const sq = el("span", dash ? "sq dash" : "sq"); sq.style.setProperty("--c", col);
       tip.append(sq, el("span", "", this._name(e)), el("span", "v num", v === null ? "—" : `${this._num(e.entity, v)}${this._unit(e.entity) ? " " + this._unit(e.entity) : ""}`));
+      if (!marks[i]) return;
       if (v === null) marks[i].setAttribute("visibility", "hidden");
-      else { marks[i].removeAttribute("visibility"); marks[i].setAttribute("x", xx - 4); marks[i].setAttribute("y", Math.round((g.ys ? g.ys[i] : g.y)(v)) - 4); }
+      else { marks[i].removeAttribute("visibility"); marks[i].setAttribute("x", xx - 4); marks[i].setAttribute("y", Math.round(ys(v)) - 4); }
     });
     this._xh.setAttribute("visibility", "visible");
     tip.hidden = false;
@@ -4800,7 +5185,7 @@ class JamGraph extends JamBase {
     if (this._xh) this._xh.setAttribute("visibility", "hidden");
     if (this._tip) this._tip.hidden = true;
   }
-  getCardSize() { return this._ents && this._ents.length > 1 ? 5 : 4; }
+  getCardSize() { return (this._ents && this._ents.length > 1 ? 5 : 4) + (this._foot ? 1 : 0); }
   getGridOptions() { return {columns: 12, rows: "auto", min_columns: 6}; }
 }
 register("jam-graph", JamGraph, "Jam Graph", "History chart (line, step or bars) for 1-5 numeric sensors with a crosshair tooltip.");
@@ -7559,13 +7944,17 @@ function jamMusicPanel(card) {
 }
 
 /* ---------- jam-panel: compact system panel for the desktop control room ----------
-   {type: custom:jam-panel, title, accent?, rows: [{entity, name?, attribute?, max?, format?: pct|temp|bytes_rate|duration|relative,
+   {type: custom:jam-panel, title, accent?, sort?: newest, rows: [{entity, name?, attribute?, max?, format?: pct|temp|bytes_rate|duration|relative|ago,
     bad?: {above?, below?, state?: [..]}, tap_action?}]}
    Slab panel (card cut), Londrina title, rows split by 2px --jam-line rules: name left (Jost .8rem), value right (Londrina 1rem).
    Values are never in the accent colour. A row is red when its value crosses a `bad` threshold, its state is listed in
    bad.state, or the entity is unavailable/unknown/missing (value "Offline" after a hollow mark). `max` shows "value / max unit".
    Row tap = more-info unless tap_action says otherwise. A configured `accent` shows as a 4px rule under the title.
-   Names and the title never break mid-word; the value column shrinks and wraps instead. */
+   Names and the title never break mid-word; the value column shrinks and wraps instead.
+   sort: newest (Jam Control v2, 2026-11-17: "recent scenes"): rows whose value is a timestamp come first, newest on top, in
+   the short form of format: ago ("Just now", "5 min ago", "17 h ago", "3 d ago", then "Nov 1"); a row never run ("unknown")
+   reads "Never" in dim, never red, and sorts last; other rows keep their order after them. A row's tap_action (e.g.
+   perform-action scene.turn_on) runs on tap. */
 const JP_RATE = {"bit/s": 1 / 8, "kbit/s": 125, "mbit/s": 125e3, "gbit/s": 125e6, "b/s": 1, "kb/s": 1e3, "mb/s": 1e6, "gb/s": 1e9,
   "kib/s": 1024, "mib/s": 1048576, "gib/s": 1073741824};
 const JP_SEC = {s: 1, sec: 1, min: 60, h: 3600, hr: 3600, d: 86400, ms: .001, w: 604800};
@@ -7593,10 +7982,37 @@ function jpRel(iso) {
   const [n, u] = a < 60 ? [sec, "second"] : a < 3600 ? [sec / 60, "minute"] : a < 86400 ? [sec / 3600, "hour"] : [sec / 86400, "day"];
   try { return new Intl.RelativeTimeFormat(undefined, {numeric: "auto"}).format(Math.round(n), u); } catch (e) { return String(iso); }
 }
+/* Short relative date (format: ago, sort: newest; jam-attention's age tiles): "Just now", "N min ago", "N h ago", "N d ago"
+   within a week, then the date ("Nov 1"; "Nov 1, 2025" in another year) in lang; a future time reads "in N h" etc. */
+function jpAgo(iso, lang, now = Date.now()) {
+  const t = typeof iso === "number" ? iso : Date.parse(iso);
+  if (isNaN(t)) return String(iso);
+  const sec = (now - t) / 1000, a = Math.abs(sec), fut = sec < 0;
+  const say = (n, u) => (fut ? `in ${n} ${u}` : `${n} ${u} ago`);
+  if (a < 60) return fut ? "In a moment" : "Just now";
+  if (a < 3600) return say(Math.round(a / 60), "min");
+  if (a < 86400) return say(Math.round(a / 3600), "h");
+  if (a < 7 * 86400) return say(Math.round(a / 86400), "d");
+  const d = new Date(t), o = {month: "short", day: "numeric"};
+  if (d.getFullYear() !== new Date(now).getFullYear()) o.year = "numeric";
+  try { return d.toLocaleDateString(lang, o); } catch (e) { return d.toDateString(); }
+}
+const jpIsTime = v => v != null && JP_ISO.test(String(v)) && !isNaN(Date.parse(String(v)));
 class JamPanel extends JamBase {
   validate(c) { if (!Array.isArray(c.rows) || !c.rows.length) throw new Error("jam-panel: rows is required"); }
   _rows() { return this._config.rows.map(r => (typeof r === "string" ? {entity: r} : r)).filter(r => r && r.entity); }
   watched() { return this._rows().map(r => r.entity); }
+  _lang() { const h = this._hass; return (h && h.locale && h.locale.language) || (h && h.language) || undefined; }
+  /* The raw state / attribute of a row (undefined when the entity is missing). */
+  _raw(r) { const s = stateObj(this._hass, r.entity); return s ? (r.attribute ? s.attributes[r.attribute] : s.state) : undefined; }
+  /* sort: newest: timestamp rows newest first, then the other rows in their order, rows never run ("unknown") last. */
+  _sorted() {
+    const rows = this._rows();
+    if (this._config.sort !== "newest") return rows;
+    const rank = r => { const v = this._raw(r); return jpIsTime(v) ? 0 : v === "unknown" ? 2 : 1; };
+    return rows.map((r, i) => ({r, i, k: rank(r), t: jpIsTime(this._raw(r)) ? Date.parse(this._raw(r)) : 0}))
+      .sort((a, b) => a.k - b.k || b.t - a.t || a.i - b.i).map(x => x.r);
+  }
   css() { return `
     .pn{display:flex;flex-direction:column}
     .ttl{font-size:calc(1.1rem * var(--disp-scale));margin:0 0 7px;overflow-wrap:normal;word-break:normal;hyphens:none}
@@ -7605,10 +8021,13 @@ class JamPanel extends JamBase {
     .row.static{cursor:default}
     .nm{flex:0 1 auto;min-width:min-content;font:500 .8rem/1.3 var(--body);overflow-wrap:normal;word-break:normal;hyphens:none}
     .v{flex:1 1 auto;min-width:0;text-align:right;font:var(--disp-w) max(12px,calc(1rem * var(--disp-scale)))/calc(1.1 * var(--disp-lead)) var(--display);text-transform:var(--disp-case);color:var(--fg);overflow-wrap:anywhere}
-    .row.bad .v{color:var(--alert-text)}`; }
+    .row.bad .v{color:var(--alert-text)}
+    .v.c-dim{color:var(--dim)}`; }
   /* -> {text, raw (number|null), unavail} for one row. */
   value(r) {
     const s = stateObj(this._hass, r.entity);
+    // sort: newest: a timestamp row never run (a scene never activated) is "Never", quiet, not offline
+    if (s && this._config.sort === "newest" && (r.attribute ? s.attributes[r.attribute] : s.state) === "unknown") return {text: "Never", raw: null, unavail: false, never: true, unit: ""};
     if (!s || (!r.attribute && UNAVAILABLE.has(s.state))) return {text: OFFLINE, raw: null, unavail: true};
     const v = r.attribute ? s.attributes[r.attribute] : s.state;
     if (v === undefined || v === null) return {text: OFFLINE, raw: null, unavail: true};
@@ -7622,15 +8041,16 @@ class JamPanel extends JamBase {
         if (JP_ISO.test(str) && !isNaN(Date.parse(str))) text = jpDur((Date.now() - Date.parse(str)) / 1000);
         else text = n === null ? str : jpDur(n * (JP_SEC[String(unit || "s").toLowerCase()] || 1));
         break;
-      case "relative": text = jpRel(str); break;
+      case "relative": text = this._config.sort === "newest" && jpIsTime(str) ? jpAgo(str, this._lang()) : jpRel(str); break;
+      case "ago": text = jpIsTime(str) ? jpAgo(str, this._lang()) : str; break;
       default:
-        if (JP_ISO.test(str) && !isNaN(Date.parse(str))) text = jpRel(str);
+        if (jpIsTime(str)) text = this._config.sort === "newest" ? jpAgo(str, this._lang()) : jpRel(str);
         else if (r.attribute) text = n === null ? str : jpShort(n);
         else text = fmtState(this._hass, s);
     }
     if (r.max !== undefined && n !== null) text = `${jpShort(n)} / ${r.max}${unit ? " " + unit : ""}`;
     /* unit kept in its own case (keepUnit) only where the text ends with the entity's own unit */
-    return {text, raw: n, unavail: false, unit: ["bytes_rate", "duration", "relative", "pct"].includes(r.format) ? "" : unit};
+    return {text, raw: n, unavail: false, unit: ["bytes_rate", "duration", "relative", "ago", "pct"].includes(r.format) || jpIsTime(str) ? "" : unit};
   }
   isBad(r, v) {
     const b = r.bad;
@@ -7648,13 +8068,14 @@ class JamPanel extends JamBase {
     const {root, face} = this.paper(c.title || "panel", {face: "pn"});
     if (c.title) face.append(el("h3", "disp ttl", c.title));
     if (accentVar(c.accent)) { const r = el("div", "acc"); r.setAttribute("aria-hidden", "true"); face.append(r); }
-    for (const r of this._rows()) {
-      const v = this.value(r), bad = this.isBad(r, v), act = r.tap_action || {action: "more-info"};
+    for (const r of this._sorted()) {
+      const v = this.value(r), bad = !v.never && this.isBad(r, v), act = r.tap_action || {action: "more-info"};
       const row = el("div", "row" + (bad ? " bad" : ""));
       row.dataset.entity = r.entity;
+      if (r.name || friendly(h, r.entity)) row.dataset.jamName = r.name || friendly(h, r.entity); // a failed tap_action names the row
       if (act.action === "none") row.classList.add("static");
       else { row.classList.add("focusable"); row.tabIndex = 0; row.setAttribute("role", "button"); bindActions(row, () => this._hass, {tap_action: act}, r.entity); }
-      const val = keepUnit(el("span", "v num", v.text), v.unit);
+      const val = keepUnit(el("span", "v num" + (v.never ? " c-dim" : ""), v.text), v.unit);
       if (v.unavail) { row.classList.add("offline"); val.prepend(el("span", "tmk t-offline")); }
       row.append(el("span", "nm", r.name || friendly(h, r.entity)), val);
       face.append(row);
@@ -7665,6 +8086,146 @@ class JamPanel extends JamBase {
   getGridOptions() { return {columns: 6, rows: "auto", min_columns: 3}; }
 }
 register("jam-panel", JamPanel, "Jam Panel", "Compact system panel: rows of name / value with bad thresholds in red (control room).");
+
+/* ---------- jam-playing: what is playing in the house, one small card per player (Jam Control v2 round 7) ----------
+   {type: custom:jam-playing, players: [{entity (media_player.*), name?, power? (switch.*: e.g. the TV's switch.hisense_tv_power),
+    app_entity? (sensor with the app's name), icon? (tv | speaker | screen | plug)}], empty? ("Nothing playing")}
+   Ported from jam-home's preview prototype (preview/proto/jam-status.js, Isaac 2026-11-17: "any devices playing anything:
+   small cards on the right showing if they are on and what they are playing if they are playing something, and a button
+   to stop, and for the TV a power-off switch").
+   Header "N playing" (players whose state is playing) on the ground, then one small card per player that is playing,
+   paused or on (or whose `power` switch is on); an idle player that still holds a track shows dimmed (no fill, dim text)
+   with Resume (media_player.media_play). Off / standby / unavailable players are left out. Each card: glyph + name, the
+   state kicker (PLAYING · app), "title · artist" (else the app), Stop (media_player.media_stop) while playing / paused,
+   and POWER + the small switch (core jamSwitch, switch.turn_on / turn_off) when `power` is set. Nothing to show: one quiet
+   card "Nothing playing". The device glyphs (JAM_DEV_GLYPHS / jamDevGlyph / jamDevKind) are shared with jam-whats-on. */
+const JAM_DEV_GLYPHS = Object.freeze({
+  tree: "M12 3 5 13h4l-3 5h12l-3-5h4zM12 18v3",
+  fan: "M12 12m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M12 10.5C11 7 12 4 14.5 4.5S15 9 12 10.5M13.3 12.8c3.5 1 5.5 3.3 3.8 5.2s-4.4-1.6-3.8-5.2M10.7 12.8c-3.5 1-5.8-.7-5.1-3s4.4-.6 5.1 3",
+  tv: "M3 6h18v11H3zM8 21h8M12 17v4",
+  drop: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z",
+  screen: "M5 3h14v18H5zM10 18h4",
+  plug: "M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3",
+  speaker: "M7 3h10v18H7zM12 14m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 7.5h.01",
+  air: "M7 3h10v18H7zM10 7h4M10 10h4M12 16m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+});
+/* A device glyph kind: the configured icon (one of JAM_DEV_GLYPHS), else from the entity's domain / device class / name. */
+function jamDevKind(icon, id, name, s) {
+  if (icon && JAM_DEV_GLYPHS[icon]) return icon;
+  const n = String(name || "").toLowerCase(), d = String(id || "").split(".")[0], dc = s && s.attributes && s.attributes.device_class;
+  if (/tree|christmas|mood/.test(n)) return "tree";
+  if (/dehumid|humid/.test(n) || d === "humidifier") return "drop";
+  if (/purif|air/.test(n)) return "air";
+  if (d === "fan" || /\bfan\b/.test(n)) return "fan";
+  if (dc === "tv" || /\btv\b|television/.test(n)) return "tv";
+  if (/screen|ipad|kiosk|display|monitor/.test(n)) return "screen";
+  if (d === "media_player") return "speaker";
+  return "plug";
+}
+/* <svg> of a device glyph (static markup, never entity data). */
+function jamDevGlyph(kind, cls) {
+  const sp = el("span");
+  sp.innerHTML = `<svg class="${cls || "dg"}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${JAM_DEV_GLYPHS[kind] || JAM_DEV_GLYPHS.plug}"/></svg>`;
+  return sp.firstChild;
+}
+const JP_ACT = new Set(["playing", "paused", "buffering"]);
+const JP_CSS = `
+  .jp{display:flex;flex-direction:column;gap:8px;font-family:var(--body);color:var(--fg)}
+  .sum{display:flex;align-items:baseline;gap:10px;padding:2px 2px 0}
+  .sum .n{font:400 28px/1 var(--body)}
+  .pc{background:var(--slab);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+  .pc.idle{background:transparent}
+  .pc.idle .nm,.pc.idle .w{color:var(--dim)}
+  .tp{display:flex;align-items:center;gap:8px;min-width:0}
+  .dg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .pc.idle .dg{color:var(--dim)}
+  .nm{font:500 15px/1.25 var(--body);flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tp .label{flex:0 1 auto;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tp .label.on{color:var(--fg)}
+  .w{font:400 15px/1.3 var(--body);overflow-wrap:anywhere}
+  .w .ar{color:var(--dim)}
+  .bt{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:2px}
+  .sb{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--slab2);font:500 14px/1.2 var(--body);color:var(--fg)}
+  .sb:hover{border-color:var(--dim)}
+  .sb::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+  .sb i{display:inline-block;flex:none;width:9px;height:9px;background:currentColor;border-radius:1px}
+  .sb i.pl{width:0;height:0;background:none;border-left:9px solid currentColor;border-top:5px solid transparent;border-bottom:5px solid transparent;border-radius:0}
+  .pw{margin-left:auto;display:inline-flex;align-items:center;gap:10px}
+  .none{font:400 15px/1.3 var(--body);color:var(--dim)}`;
+class JamPlaying extends JamBase {
+  validate(c) {
+    if (!Array.isArray(c.players) || !c.players.length) throw new Error("jam-playing: players must be a list of {entity: media_player.*}");
+    for (const p of c.players) {
+      if (!p || typeof p.entity !== "string" || !p.entity.startsWith("media_player.")) throw new Error("jam-playing: every player needs entity: media_player.*");
+      if (p.power !== undefined && (typeof p.power !== "string" || !p.power.includes("."))) throw new Error("jam-playing: power must be an entity id (switch.*)");
+    }
+  }
+  css() { return JP_CSS; }
+  watched() {
+    const ids = [];
+    for (const p of this._config.players) ids.push(p.entity, p.power, p.app_entity);
+    return ids.filter(Boolean);
+  }
+  /* The players to show, in config order: {p, s, act, idle, pw, powered}. */
+  _items() {
+    const h = this._hass, out = [];
+    for (const p of this._config.players) {
+      const s = stateObj(h, p.entity), pw = p.power ? stateObj(h, p.power) : null, powered = !!pw && pw.state === "on";
+      const st = s ? s.state : "unavailable", act = JP_ACT.has(st), on = st === "on";
+      const idle = !act && !on && st === "idle" && !!(s.attributes && s.attributes.media_title);
+      if (!act && !on && !powered && !idle) continue;
+      out.push({p, s: s && !UNAVAILABLE.has(st) ? s : null, act, idle: idle && !powered, pw, powered});
+    }
+    return out;
+  }
+  render(root) {
+    const h = this._hass, items = this._items(), wrap = el("div", "jp");
+    if (!items.length) {
+      const none = el("div", "pc none", this._config.empty || "Nothing playing");
+      wrap.append(none); root.append(wrap); return;
+    }
+    const n = items.filter(x => x.s && x.s.state === "playing").length;
+    const sum = el("div", "sum"); sum.append(el("span", "n num", String(n)), el("span", "label", "playing"));
+    wrap.append(sum);
+    for (const it of items) wrap.append(this._card(h, it));
+    root.append(wrap);
+  }
+  _card(h, {p, s, act, idle, pw, powered}) {
+    const name = p.name || friendly(h, p.entity), a = (s && s.attributes) || {};
+    const card = el("div", "pc" + (idle ? " idle" : "")), tp = el("div", "tp");
+    card.dataset.entity = p.entity;
+    const title = jamKioskTitle(a.media_title), app = jamNowApp(h, p, s);
+    const st = s ? s.state : "";
+    const word = act ? (st === "paused" ? "Paused" : st === "buffering" ? "Loading" : "Playing") : idle ? "Idle" : "On";
+    tp.append(jamDevGlyph(jamDevKind(p.icon, p.entity, name, s)), el("span", "nm", name),
+      el("span", "label" + (act ? " on" : ""), word + (app && title ? " · " + app : "")));
+    card.append(tp);
+    const w = el("div", "w");
+    if (title) { w.append(title); if (a.media_artist) w.append(el("span", "ar", " · " + a.media_artist)); }
+    else if (app) w.append(app);
+    if (w.childNodes.length) card.append(w);
+    const bt = el("div", "bt");
+    if (act || idle) {
+      const stop = !!act, b = el("button", "sb");
+      b.type = "button";
+      b.append(el("i", stop ? "" : "pl"), stop ? "Stop" : "Resume");
+      b.setAttribute("aria-label", `${stop ? "Stop" : "Resume"} ${name}`);
+      b.addEventListener("click", () => jamCall(b, this._hass, "media_player", stop ? "media_stop" : "media_play", {entity_id: p.entity}, stop ? "stop" : "start"));
+      bt.append(b);
+    }
+    if (p.power) {
+      const off = !pw || UNAVAILABLE.has(pw.state), lab = el("span", "pw");
+      lab.append(el("span", "label", "Power"), jamSwitch({on: powered, offline: off, kind: "plug", label: `${name} power`,
+        onToggle: nv => jamCall(this, this._hass, "switch", nv ? "turn_on" : "turn_off", {entity_id: p.power}, "toggle", `Couldn't switch ${name}`)}));
+      bt.append(lab);
+    }
+    if (bt.childNodes.length) card.append(bt);
+    return card;
+  }
+  getCardSize() { return 1 + 2 * Math.min(3, this._config ? this._config.players.length : 1); }
+  getGridOptions() { return {columns: 12, rows: "auto", min_columns: 3}; }
+}
+register("jam-playing", JamPlaying, "Jam Playing", "What is playing in the house: one small card per player with Stop / Resume and the TV's power switch.");
 
 /* ---------- jam-popup: full-screen ink veil + cut sheet (top-right 18px) that opens on a URL hash ----------
    {type: custom:jam-popup, hash: "#lights-popup", title?, kicker?, accent?: colour or room alias (default ochre),
@@ -9973,6 +10534,66 @@ class JamSpeaker extends JamBase {
 }
 register("jam-speaker", JamSpeaker, "Jam Speaker", "Music Assistant speaker: artwork / cut-paper poster with an ink title band (shuffle, favourite), power corner, transport, volume; library panel (pinned, recent, playlists, albums, search); kiosk K1.");
 
+/* ---------- jam-switch-list: compact rows of on / off devices with the Hi-Fi small switch (Jam Control v2, 2026-11-17) ----------
+   {type: custom:jam-switch-list, title?, only_on?: true, empty? (text when no row shows, default "Nothing on"),
+    entities: [entity_id | {entity, name?, kind?: plug|climate|automation|setting|kiosk, sub? (the kicker word after the
+    state, default the kind's word), accent? (the switch's colour, as jam-tile)}]}
+   Ported from ../jam-home/preview/proto/jam-switch-list.js (Isaac: "use the toggle switches instead of on/off text";
+   approved in the control-v2 rounds 6 + 7). One panel (the card paper) of rows split by hairlines: left the name (Jost 15px)
+   over a small kicker (Plex Mono 12px uppercase: "On · plug", "Off · automation"), right core's small switch (jamSwitch,
+   tinted by kind: plug blue, climate teal, automation violet, setting / kiosk steel; default by domain). Tap the switch =
+   automation.toggle for an automation, else homeassistant.toggle (the switch flips at once, the next state settles it); tap
+   the name = more-info. only_on: rows show only while on ("What's on"), the empty text when none is. Offline (unavailable /
+   missing) = the dashed switch and the word Offline in the alert text colour; unknown = a hollow disabled switch, "Unknown". */
+const JSL_KIND = Object.freeze({plug: ["plug", "plug"], climate: ["climate", "climate"], automation: ["auto", "automation"], auto: ["auto", "automation"],
+  setting: ["set", "setting"], set: ["set", "setting"], kiosk: ["set", "kiosk"]});
+const JSL_AUTO_ON = new Set(["climate", "humidifier", "water_heater"]); // on = any state but off
+class JamSwitchList extends JamBase {
+  validate(c) { if (!Array.isArray(c.entities) || !c.entities.length) throw new Error("jam-switch-list: entities is required"); }
+  _rows() { return this._config.entities.map(e => (typeof e === "string" ? {entity: e} : e)).filter(r => r && r.entity); }
+  watched() { return this._rows().map(r => r.entity); }
+  css() { return `
+    .sl{--p-t:4px;--p-b:4px;--p-l:16px;--p-r:16px;display:block}
+    .ttl{font:500 12px/1.25 var(--cmono,"IBM Plex Mono",ui-monospace,monospace);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);padding:10px 0 4px;margin:0}
+    .r{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;padding:6px 0}
+    .r + .r{border-top:1px solid var(--line)}
+    .n{flex:1 1 auto;min-width:0;font:400 15px/1.25 var(--body);color:var(--fg);overflow-wrap:anywhere;cursor:pointer;border-radius:6px}
+    .w{display:block;font:500 12px/1.3 var(--cmono,"IBM Plex Mono",ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-top:2px}
+    .w.al{color:var(--alert-text)}
+    .e{font:400 15px/1.3 var(--body);color:var(--dim);padding:14px 0}
+    .jsw{margin-right:2px}`; }
+  render(b) {
+    const c = this._config, h = this._hass;
+    const {root, face} = this.paper(c.title || "switches", {face: "sl"});
+    if (c.title) face.append(el("h3", "ttl", c.title));
+    let shown = 0;
+    for (const r of this._rows()) {
+      const s = stateObj(h, r.entity), dom = r.entity.split(".")[0];
+      const offline = !s || s.state === "unavailable", unknown = !offline && s.state === "unknown";
+      const on = !offline && !unknown && (s.state === "on" || (JSL_AUTO_ON.has(dom) && s.state !== "off"));
+      if (c.only_on && !on) continue;
+      shown++;
+      const [kind, kw] = JSL_KIND[r.kind] || (k => [k, {plug: "plug", climate: "climate", auto: "automation", set: "setting"}[k]])(jamSwitchKind(r.entity));
+      const name = r.name || friendly(h, r.entity), word = r.sub || kw;
+      const row = el("div", "r");
+      row.dataset.entity = r.entity; row.dataset.st = offline ? "offline" : unknown ? "unknown" : on ? "on" : "off";
+      const nm = el("div", "n", name);
+      nm.append(el("span", "w" + (offline ? " al" : ""), offline ? OFFLINE : unknown ? "Unknown" : `${on ? "On" : "Off"} · ${word}`));
+      asButton(nm, () => moreInfo(nm, r.entity));
+      const auto = dom === "automation";
+      const sw = jamSwitch({on, offline, disabled: unknown, kind, accent: r.accent, label: `${name} power`,
+        onToggle: () => jamCall(sw, this._hass, auto ? "automation" : "homeassistant", "toggle", {entity_id: r.entity}, "toggle", `Couldn't switch ${name}`)});
+      row.append(nm, sw);
+      face.append(row);
+    }
+    if (!shown) face.append(el("div", "e", c.empty || "Nothing on"));
+    b.append(root);
+  }
+  getCardSize() { return 1 + Math.ceil(this._rows().length * .8); }
+  getGridOptions() { return {columns: 12, rows: "auto", min_columns: 3}; }
+}
+register("jam-switch-list", JamSwitchList, "Jam Switch List", "Compact rows of plugs, appliances and automations, each with the small on / off switch.");
+
 /* ---------- jam-tabs: room tabs (equal-width keys, 8px top-right cut, 4px accent bar) ----------
    {type: custom:jam-tabs, tabs: [{name, path (navigation path, e.g. /jam-overview/kitchen), accent? (colour or room
     alias; default the card accent)}], sticky?: true (the host itself is position:sticky, top var(--header-height, 0))}
@@ -10874,6 +11495,218 @@ class JamWeather extends JamBase {
   getGridOptions() { return {columns: 12, rows: "auto", min_columns: 6}; }
 }
 register("jam-weather", JamWeather, "Jam Weather", "Big temperature, condition word and cut-paper glyph, forecast strip, optional clock.");
+
+/* ---------- jam-whats-on: what is on in the house, room by room (Jam Control v2 rounds 5-7, "room dots") ----------
+   {type: custom:jam-whats-on, title? ("things on"), all_off? (true: the "All lights off" key), rooms: [{name,
+    temperature? (sensor), humidity? (sensor), lights: [light ids | {entity, name?}], others?: [entity ids | {entity, name?,
+    icon? (tree | fan | tv | drop | screen | plug | speaker | air)}] (switches / fans / media), kicker? (the sheet's eyebrow),
+    sheet?: [card configs] (extra cards at the foot of the room's sheet)}]}
+   Ported from jam-home's preview prototype jam-room-dots (preview/proto/jam-status.js; Isaac: "dots that represented the
+   lights in that room and clicking on the room name brought up the controls for all the lights in that space", round 6:
+   "The What's on card should highlight offline devices in red").
+   One panel: "N things on" (lights on + others on), then per room: the room's name › (a button: opens the room's sheet),
+   temperature · humidity beside it (under it when the card is narrower than 420px), on the right "x of y lights" and, in
+   the alert text, "N offline" (lights + others HA cannot reach); then one dot per light (on = filled in the lamp's colour,
+   rgb_color at full value scaled by brightness; off = a hollow ring; offline = a red dashed ring with a slash; tap =
+   more-info), then a small glyph per other that is on (offline: red with a slash; tap = more-info). Two room columns from
+   600px. Foot: "All lights off" (light.turn_off on every listed light) while any of them is on; all_off: false hides it.
+   The room sheet (core openSheet, the card's tokens): the lights as jam-light paddle cards two per row, the others as
+   rows with the small switch (core jamSwitch; homeassistant.turn_on / turn_off), then the room's `sheet` cards (HA's card
+   helpers; preview: by tag). The sheet follows hass while open and closes with the card (JamSheetHost). */
+const JWO_ON = new Set(["on", "playing", "paused", "buffering", "heat", "cool", "heat_cool", "auto", "dry", "fan_only", "cleaning"]);
+const JWO_CREAM = [243, 230, 200]; // a lamp that is on without a colour: the Hi-Fi cream
+const jwoId = x => (typeof x === "string" ? x : (x && x.entity) || "");
+const jwoName = (h, x) => (x && typeof x === "object" && x.name) || friendly(h, jwoId(x));
+const jwoDead = s => !s || UNAVAILABLE.has(s.state);
+const jwoNum = (h, id) => { const s = stateObj(h, id); return s && !UNAVAILABLE.has(s.state) && s.state !== "" && isFinite(Number(s.state)) ? Number(s.state) : null; };
+/* The dot's fill for a light that is on: its colour at full value, scaled by brightness (35 % at the lowest level). */
+function jwoDot(s) {
+  const a = s.attributes || {}, c = fullRgb(lightRgb(s)) || JWO_CREAM;
+  const br = a.brightness == null ? 1 : Math.max(0, Math.min(1, Number(a.brightness) / 255));
+  return rgbCss(c.map(v => v * (.35 + .65 * br)));
+}
+const JWO_CSS = `
+  .wo{container-type:inline-size;background:var(--slab);border:1px solid var(--line);border-radius:16px;padding:14px 16px 12px;font-family:var(--body);color:var(--fg)}
+  .top{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+  .top .n{font:400 32px/1 var(--body)}
+  .rooms{display:grid;grid-template-columns:minmax(0,1fr);column-gap:28px}
+  @container (min-width:600px){.rooms{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .rm{display:grid;gap:8px;align-content:start;padding:10px 0;border-top:1px solid var(--line)}
+  .rn{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .nl{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;min-width:0}
+  @container (max-width:420px){.nl{flex-direction:column;align-items:flex-start}}
+  .rb{position:relative;font:500 17px/1.2 var(--body);text-align:left;overflow-wrap:anywhere;min-width:0}
+  .rb::after,.d::after,.ic::after,.off::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+  .cl{font:400 15px/1.2 var(--body);color:var(--dim);white-space:nowrap}
+  .rt{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none;text-align:right}
+  .rt .label{white-space:nowrap}
+  .rt .label.c-alert{color:var(--alert-text)}
+  .dots{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  .d{position:relative;flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--dim);background:transparent}
+  .d.on{border-color:transparent;background:var(--dc);box-shadow:inset 0 0 0 1px var(--line)}
+  .d.dead{border:2px dashed var(--red)}
+  .d.dead::before,.ic.dead::before{content:"";position:absolute;left:3px;right:3px;top:50%;height:2px;margin-top:-1px;background:var(--red);transform:rotate(-45deg)}
+  .sep{flex:none;width:1px;height:20px;background:var(--line);margin:0 4px}
+  .ic{position:relative;flex:none;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;color:var(--fg)}
+  .ic.dead{color:var(--red)}
+  .dg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .off{position:relative;display:block;width:100%;margin-top:6px;min-height:44px;padding:11px 14px;border-radius:12px;background:var(--slab2);border:1px solid var(--line);
+    font:500 15px/1.2 var(--body);text-align:center;color:var(--fg)}
+  .off:hover{border-color:var(--dim)}`;
+/* The room sheet (openSheet's own shadow root): two lights per row, the others' rows in one panel, then extra cards. */
+const JWO_SHEET_CSS = `
+  .wl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
+  .wl > *{display:block;min-width:0}
+  .wr{background:var(--slab);border:1px solid var(--line);border-radius:16px;padding:2px 16px;color:var(--fg)}
+  .wrow{display:flex;align-items:center;gap:12px;min-height:62px;padding:8px 0}
+  .wrow + .wrow{border-top:1px solid var(--line)}
+  .wrow .dg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .wrow[data-st=off] .dg,.wrow[data-st=offline] .dg{color:var(--dim)}
+  .wrow .tx{flex:1 1 auto;min-width:0;display:grid;gap:3px}
+  .wrow .nm{font:500 16px/1.2 var(--body);overflow-wrap:anywhere}
+  .wrow .label.c-alert{color:var(--alert-text)}
+  .wnote{font:400 15px/1.3 var(--body);color:var(--dim)}`;
+class JamWhatsOn extends JamSheetHost(JamBase) {
+  validate(c) {
+    if (!Array.isArray(c.rooms) || !c.rooms.length) throw new Error("jam-whats-on: rooms must be a list of {name, lights}");
+    for (const r of c.rooms) {
+      if (!r || typeof r.name !== "string" || !r.name) throw new Error("jam-whats-on: every room needs a name");
+      for (const k of ["lights", "others", "sheet"]) if (r[k] !== undefined && !Array.isArray(r[k])) throw new Error(`jam-whats-on: ${r.name}: ${k} must be a list`);
+      for (const k of ["lights", "others"]) for (const x of r[k] || []) if (!jwoId(x).includes(".")) throw new Error(`jam-whats-on: ${r.name}: ${k} must be entity ids`);
+    }
+  }
+  css() { return JWO_CSS; }
+  watched() {
+    const ids = [];
+    for (const r of this._config.rooms) ids.push(r.temperature, r.humidity, ...(r.lights || []).map(jwoId), ...(r.others || []).map(jwoId));
+    return ids.filter(Boolean);
+  }
+  _lights() { return [...new Set(this._config.rooms.flatMap(r => (r.lights || []).map(jwoId)))]; }
+  render(root) {
+    const c = this._config, h = this._hass, wo = el("div", "wo"), rooms = el("div", "rooms");
+    let total = 0;
+    c.rooms.forEach((room, i) => {
+      const L = room.lights || [], O = room.others || [], ls = L.map(x => stateObj(h, jwoId(x))), os = O.map(x => stateObj(h, jwoId(x)));
+      const on = ls.filter(s => !jwoDead(s) && s.state === "on").length, othersOn = os.filter(s => !jwoDead(s) && JWO_ON.has(s.state)).length;
+      const dead = ls.filter(jwoDead).length + os.filter(jwoDead).length;
+      total += on + othersOn;
+      const rm = el("div", "rm"), rn = el("div", "rn"), nl = el("div", "nl");
+      const rb = el("button", "rb", room.name + " ›");
+      rb.type = "button"; rb.dataset.room = String(i);
+      rb.setAttribute("aria-label", `${room.name}: open its lights and devices`);
+      rb.addEventListener("click", () => this._openRoom(i));
+      nl.append(rb);
+      const t = jwoNum(h, room.temperature), hm = jwoNum(h, room.humidity);
+      const clim = [t != null ? t.toFixed(1) + "°" : null, hm != null ? Math.round(hm) + " %" : null].filter(Boolean).join(" · ");
+      if (clim) nl.append(el("span", "cl num", clim));
+      const rt = el("div", "rt");
+      if (L.length) rt.append(el("span", "label", `${on} of ${L.length} light${L.length === 1 ? "" : "s"}`));
+      if (dead) rt.append(el("span", "label c-alert", `${dead} offline`));
+      rn.append(nl, rt);
+      const dots = el("div", "dots");
+      L.forEach((x, j) => {
+        const s = ls[j], off = jwoDead(s), lit = !off && s.state === "on", name = jwoName(h, x);
+        const d = el("button", "d" + (lit ? " on" : off ? " dead" : ""));
+        d.type = "button";
+        if (lit) d.style.setProperty("--dc", jwoDot(s));
+        const a = (s && s.attributes) || {}, pct = lit && a.brightness != null ? ` · ${Math.max(1, Math.round(Number(a.brightness) / 2.55))} %` : "";
+        const word = off ? OFFLINE : lit ? "On" + pct : "Off";
+        d.title = word; d.setAttribute("aria-label", `${name}: ${word}`);
+        d.addEventListener("click", () => moreInfo(this, jwoId(x)));
+        dots.append(d);
+      });
+      const shown = O.map((x, j) => [x, os[j]]).filter(([, s]) => jwoDead(s) || JWO_ON.has(s.state));
+      if (shown.length && L.length) { const sp = el("span", "sep"); sp.setAttribute("aria-hidden", "true"); dots.append(sp); }
+      for (const [x, s] of shown) {
+        const off = jwoDead(s), name = jwoName(h, x), b = el("button", "ic" + (off ? " dead" : ""));
+        b.type = "button"; b.title = off ? OFFLINE : "On"; b.setAttribute("aria-label", `${name}: ${off ? OFFLINE : "on"}`);
+        b.append(jamDevGlyph(jamDevKind(x && x.icon, jwoId(x), name, s)));
+        b.addEventListener("click", () => moreInfo(this, jwoId(x)));
+        dots.append(b);
+      }
+      rm.append(rn);
+      if (dots.childNodes.length) rm.append(dots);
+      rooms.append(rm);
+    });
+    const top = el("div", "top");
+    top.append(el("span", "n num", String(total)), el("span", "label", c.title || (total === 1 ? "thing on" : "things on")));
+    wo.append(top, rooms);
+    const ids = this._lights();
+    if (c.all_off !== false && ids.some(id => { const s = stateObj(h, id); return !jwoDead(s) && s.state === "on"; })) {
+      const b = el("button", "off", "All lights off");
+      b.type = "button";
+      b.addEventListener("click", () => jamCall(b, this._hass, "light", "turn_off", {entity_id: ids}, "run", "Couldn't turn the lights off"));
+      wo.append(b);
+    }
+    root.append(wo);
+    if (this._jamSheet && this._jamSheet.refresh) this._jamSheet.refresh();
+  }
+  /* One switch row of the room sheet: glyph, name, "On · plug" (Offline in the alert text), the small switch. */
+  _row(x) {
+    const h = this._hass, id = jwoId(x), s = stateObj(h, id), name = jwoName(h, x), off = jwoDead(s), on = !off && JWO_ON.has(s.state);
+    const kind = jamSwitchKind(id, x && x.kind), d = id.split(".")[0];
+    const r = el("div", "wrow"); r.dataset.entity = id; r.dataset.st = off ? "offline" : on ? "on" : "off";
+    const tx = el("div", "tx"), what = d === "media_player" ? "media" : {plug: "plug", climate: "climate", auto: "automation", set: "setting"}[kind];
+    const word = off ? OFFLINE : d === "media_player" ? String(s.state).charAt(0).toUpperCase() + String(s.state).slice(1) : `${on ? "On" : "Off"} · ${what}`;
+    tx.append(el("span", "nm", name), el("span", "label" + (off ? " c-alert" : ""), word));
+    r.append(jamDevGlyph(jamDevKind(x && x.icon, id, name, s)), tx,
+      jamSwitch({on, offline: off, kind, accent: x && x.accent, label: `${name} power`,
+        onToggle: nv => jamCall(this, this._hass, "homeassistant", nv ? "turn_on" : "turn_off", {entity_id: id}, "toggle", `Couldn't switch ${name}`)}));
+    return r;
+  }
+  _openRoom(i) {
+    const room = this._config.rooms[i];
+    if (!room) return;
+    if (this._jamSheet) this._jamSheet.close({silent: true});
+    let kids = [], hass = this._hass, done = false;
+    const sheet = openSheet({from: this, title: room.name, kicker: room.kicker || "Room · lights and devices", cls: "jwo", css: JWO_SHEET_CSS,
+      onClose: () => { done = true; if (this._jamSheet === api) this._jamSheet = null; }});
+    const body = sheet.body, feed = k => { if (hass) { try { k.hass = hass; } catch (e) { /* a child without a hass setter */ } } };
+    const L = room.lights || [], O = room.others || [];
+    if (L.length) {
+      const wl = el("div", "wl");
+      for (const x of L) kids.push(jamMakeCard({type: "custom:jam-light", entity: jwoId(x), switch: "paddle", ...(x && x.name ? {name: x.name} : {})}, null, () => {}));
+      kids.forEach(feed); wl.append(...kids); body.append(wl);
+    }
+    let rows = new Map(), wr = null;
+    if (O.length) {
+      wr = el("div", "wr");
+      for (const x of O) { const r = this._row(x); rows.set(jwoId(x), {s: stateObj(this._hass, jwoId(x)), r}); wr.append(r); }
+      body.append(wr);
+    }
+    if (!L.length && !O.length && !(room.sheet || []).length) body.append(el("div", "wnote", "Nothing in this room yet."));
+    // Extra cards (room.sheet) through HA's card helpers, as jamCardSheet does (preview: by tag).
+    const extra = room.sheet || [];
+    if (extra.length) {
+      const slot = el("div", "wx"); slot.style.display = "contents"; body.append(slot);
+      const rebuild = (old, n) => { const k = kids.indexOf(old); if (k < 0 || done) return; kids[k] = n; if (old.parentNode) old.replaceWith(n); feed(n); };
+      const build = hp => { const more = extra.map(cfg => jamMakeCard(cfg, hp, rebuild)); kids.push(...more); slot.append(...more); more.forEach(feed); };
+      if (window.loadCardHelpers) window.loadCardHelpers().then(hp => { if (!done) build(hp); }, () => { if (!done) build(null); });
+      else build(null);
+    }
+    const api = {
+      sheet, room: i,
+      hass(h) { hass = h; kids.forEach(feed); },
+      close: a => sheet.close(a),
+      // the others' rows follow their states (a changed row is rebuilt; its switch keeps the focus)
+      refresh: () => {
+        if (done || !wr) return;
+        for (const x of O) {
+          const id = jwoId(x), s = stateObj(this._hass, id), was = rows.get(id);
+          if (!was || was.s === s) continue;
+          const r = this._row(x), focus = was.r.contains(sheet.root.shadowRoot.activeElement);
+          was.r.replaceWith(r); rows.set(id, {s, r});
+          if (focus) { const sw = r.querySelector(".jsw"); if (sw) sw.focus({preventScroll: true}); }
+        }
+      },
+    };
+    this._jamSheet = api;
+    return api;
+  }
+  getCardSize() { return 2 + 2 * (this._config ? this._config.rooms.length : 1); }
+  getGridOptions() { return {columns: 12, rows: "auto", min_columns: 3}; }
+}
+register("jam-whats-on", JamWhatsOn, "Jam What's On", "What is on, room by room: a dot per light, the devices that run, offline in red; a room's name opens its lights and switches.");
 
 /* ---------- visual editors (theming plan §4, phase 1): getConfigForm + getStubConfig + card picker entries ----------
    Home Assistant (frontend 20260930.x = HA 2026.10; checked in the frontend source) renders a static getConfigForm()

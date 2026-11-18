@@ -21,7 +21,7 @@ module.exports = async (page, check) => {
     return out;
   });
   const tags = [...new Set(cfgs.map(c => c.type.slice(7)))].sort();
-  check(tags.length === 26, `lifecycle: preview has all 26 card types (${tags.length}: ${tags.join(" ")})`);
+  check(tags.length === 28, `lifecycle: preview has all 28 card types (${tags.length}: ${tags.join(" ")})`);
 
   // ---------- lifecycle on a clean page ----------
   const clean = await page.context().browser().newPage();
@@ -79,7 +79,8 @@ module.exports = async (page, check) => {
       const r = e.shadowRoot;
       const b = r.querySelector("button.more:not(:disabled)") || r.querySelector(".lc:not(.dead) .tap") || r.querySelector('button[data-key="more"]') ||
         r.querySelector('button[data-key="remote"]') || r.querySelector('button[data-key="keyboard"]:not(:disabled)') ||
-        r.querySelector("button.c-pn"); // Hi-Fi: the name row opens a card's pop-up
+        r.querySelector("button.c-pn") || // Hi-Fi: the name row opens a card's pop-up
+        r.querySelector("button[data-room]"); // jam-whats-on: a room name opens its sheet
       if (b) b.click();
       return !!b;
     };
@@ -134,7 +135,7 @@ module.exports = async (page, check) => {
     armed.some(a => a.startsWith("jam-tabs") && /listeners/.test(a)),
     `lifecycle: attached cards hold their resources (re-armed on re-attach) — ${armed.join("; ")}`);
   const withSheet = Object.entries(life.res).filter(([, r]) => r.opened).map(([t]) => t);
-  check(["jam-light", "jam-media", "jam-tv"].every(t => withSheet.includes(t)), `lifecycle: sheets opened before unmount and closed by it (${withSheet.join(", ")})`);
+  check(["jam-light", "jam-media", "jam-tv", "jam-whats-on"].every(t => withSheet.includes(t)), `lifecycle: sheets opened before unmount and closed by it (${withSheet.join(", ")})`);
   const held = Object.entries(life.res).filter(([, r]) => r.pressed).map(([t]) => t);
   check(held.includes("jam-remote") && held.includes("jam-tv"), `lifecycle: hold-repeat keys pressed + released in every mount (${held.join(", ")})`);
   check(errs.length === 0, "lifecycle: no page errors on the clean page" + (errs.length ? ": " + errs.slice(0, 3).join("; ") : ""));
