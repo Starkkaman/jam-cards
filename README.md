@@ -99,7 +99,7 @@ Cards that list `tap_action`, `hold_action` (500 ms) or `double_tap_action` acce
 (`perform_action`, `data`, `target`) and `none`. Add `confirmation: true` or `confirmation: {text: ...}` to ask first.
 
 ## Cards
-24 cards. Every card takes `accent`. The full option list of each card is in the header comment of `src/cards/jam-*.js`.
+26 cards. Every card takes `accent`. The full option list of each card is in the header comment of `src/cards/jam-*.js`.
 
 ### jam-heading
 Section label with a big title over a 5px accent rule.
@@ -703,6 +703,42 @@ watch: [lock.front_door]
 | `watch` | Entity ids shown red when unavailable |
 | `show_unavailable_count` | Default true |
 | `title`, `accent` | Title (default "Automations & alerts") and accent |
+
+### jam-whats-on
+What is on, room by room: "N things on", then per room its name (opens the room's sheet), temperature · humidity,
+"x of y lights", "N offline" in red, one dot per light (filled in the lamp's colour, dimmer when dim; hollow when off; red
+dashed with a slash when offline) and a small glyph per other device that is on. "All lights off" at the foot. The sheet:
+the room's lights as paddle cards two per row, its other devices as switch rows, then any extra cards.
+```yaml
+type: custom:jam-whats-on
+rooms:
+  - name: Living room
+    temperature: sensor.living_room_sensor_temperature
+    humidity: sensor.living_room_sensor_humidity
+    lights: [light.living_room, {entity: light.wled, name: TV light}]
+    others: [{entity: switch.mood_lighting, name: Tree, icon: tree}, fan.vital_200s_series]
+    sheet: [{type: custom:jam-choice, entity: input_select.living_room_kiosk_screensaver}]
+```
+| Option | Description |
+|---|---|
+| `rooms` | `{name, temperature, humidity, lights, others, kicker, sheet}`: `lights` and `others` are entity ids or `{entity, name, icon}` (`icon`: tree / fan / tv / drop / screen / plug / speaker / air; `others` also take `kind`: plug / climate / auto / set for the switch colour), `sheet` = extra card configs, `kicker` = the sheet's eyebrow |
+| `all_off` | The "All lights off" key (default true; shown while a listed light is on) |
+| `title` | The count's label (default "things on") |
+
+### jam-playing
+What is playing: "N playing", then one small card per player that plays, is paused or is on (an idle player that still
+holds a track is dimmed, with Resume); off and offline players are left out. Each card: name, state + app, title · artist,
+Stop, and the power switch when `power` is set.
+```yaml
+type: custom:jam-playing
+players:
+  - {entity: media_player.phoster_3, name: TV, power: switch.hisense_tv_power, app_entity: sensor.hisense_tv_current_app}
+  - {entity: media_player.kitchen, name: Kitchen Speakers}
+```
+| Option | Description |
+|---|---|
+| `players` | `{entity, name, power, app_entity, icon}`: `power` = a switch shown as POWER + a small switch (the card shows while it is on), `app_entity` = a sensor with the app's name, `icon`: tv / speaker / screen / plug |
+| `empty` | Text when nothing plays (default "Nothing playing") |
 
 ## Design rules
 Hi-Fi (calm instruments): flat panels with a 1px hairline and soft corners (16px cards, 12px keys, 22px sheets, 999px
