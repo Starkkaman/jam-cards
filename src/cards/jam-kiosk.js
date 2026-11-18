@@ -24,6 +24,10 @@
     tap?: sheet (default with cards) | action (default with tap_action), cards: [card configs] (sheet), kicker? (sheet
     kicker), columns? (1-3 equal sheet columns, default 1; or 0.6.0 a list of 1-3 widths, e.g. [3, 2] = 60 % / 40 %),
     tap_action? (action; confirmation supported)}
+   music? (kiosk-music, 2026-11-18, Hi-Fi): {entity (this room's media_player), name?, rooms?: [id | {entity, name?}] (the
+    other rooms' speakers), pause_all?: [ids] (default entity + rooms), library? (true), config_entry_id?} -> a music column
+    right of the clock: each other room (cover, "KITCHEN · PLAYING", title · artist, Pause / Play; tap = this room's Music
+    dock sheet), then Library (the full-screen kiosk library, opens on Search) and, while something plays, Pause all.
    lock_entity? (0.6.2, lock.*), lock_name? ("Front door"): a round lock button in the poster's top-right corner (right edge on
     the accent bar's right edge, just under it; ≈104px on the iPad, ≈88px on the Echo Show: min(10.5cqw, 15.2cqh)). Inside a
     flat inline-SVG padlock (shackle closed when locked, raised to one side otherwise); under it one 18px label line
@@ -79,6 +83,12 @@ class JamKioskHome extends JamBase {
     if (c.dock_state !== undefined && c.dock_state !== "fill" && c.dock_state !== "accent") throw new Error('jam-kiosk: dock_state is "fill" or "accent"');
     if (c.attention !== undefined && !(Array.isArray(c.attention) && c.attention.every(a => a && typeof a.entity === "string"))) throw new Error("jam-kiosk: attention is a list of {entity, state?, text?}");
     for (const s of c.now || []) if (!s || !["media", "weather"].includes(s.type) || typeof s.entity !== "string") throw new Error("jam-kiosk: now sources are {type: media | weather, entity}");
+    if (c.music !== undefined) {
+      const m = c.music;
+      if (!m || typeof m !== "object" || typeof m.entity !== "string" || !/^media_player\./.test(m.entity)) throw new Error("jam-kiosk: music needs entity (this room's media_player)");
+      if (m.rooms !== undefined && !(Array.isArray(m.rooms) && m.rooms.every(r => typeof (r && typeof r === "object" ? r.entity : r) === "string"))) throw new Error("jam-kiosk: music.rooms is a list of media_player ids or {entity, name}");
+      if (m.pause_all !== undefined && !(Array.isArray(m.pause_all) && m.pause_all.every(x => typeof x === "string"))) throw new Error("jam-kiosk: music.pause_all is a list of media_player ids");
+    }
   }
   _tapOf(b) { return b.tap === "sheet" || b.tap === "action" ? b.tap : Array.isArray(b.cards) ? "sheet" : b.tap_action ? "action" : "none"; }
   setConfig(c) {
@@ -109,6 +119,7 @@ class JamKioskHome extends JamBase {
       }
     }
     ids.push(...(this._cmPopIds || [])); // an open inside / outside pop-up's sensors (1.1.0, Hi-Fi)
+    if (c.music && typeof c.music === "object") ids.push(c.music.entity, ...(c.music.rooms || []).map(r => (r && typeof r === "object" ? r.entity : r)), ...(c.music.pause_all || []));
     return [...new Set(ids.filter(x => typeof x === "string" && x))];
   }
   connectedCallback() {

@@ -16,7 +16,12 @@
     tab + kiosk shelf, before the user's own pins), show_shuffle? (true), show_favorite? (true), favorite_entity? (button id;
     default found in the entity registry; false = no Favourite key), config_entry_id? (MA config entry; default found),
     power_action? (Lovelace action for the power corner), poster_height? (px of art above the band, default 150, min 72),
-    size? ("kiosk"), compact_idle?: true (audit 2026-11-03, opt-in: while the player is not playing / paused the card is
+    size? ("kiosk"), rooms?: [media_player id | {entity, name?}] (kiosk-music, 2026-11-18, size kiosk under Hi-Fi: the other
+    rooms' speakers on the Music sheet: cover, title · artist, Pause / Play, Join <room> = media_player.join on the room's
+    player with group_members [this player] (the room leads) / Leave = media_player.unjoin this player; a big Library key
+    opens the full-screen kiosk library (search with an on-screen keyboard, playlists, albums, artists, radio, recent; tap =
+    play here, ⋯ = here / another room / both rooms); speakers that are not rooms stay as group rows), pause_all?: [ids]
+    (the "Pause all music" key's players; default this player + rooms + speakers), compact_idle?: true (audit 2026-11-03, opt-in: while the player is not playing / paused the card is
     one compact row — source dot + room, "Last played: …", a quiet Play key; tap = panel B — and the full poster card
     comes back while it plays or is paused; not with size kiosk)}
    Card (mockup round 3 "Take 3"): poster (poster cut) = an art area (poster_height, default 150px: the hero, also on a
@@ -177,6 +182,9 @@ class JamSpeaker extends JamBase {
     if (c.speakers !== undefined && !Array.isArray(c.speakers)) throw new Error("jam-speaker: speakers must be a list of media_player ids");
     if (c.pinned !== undefined && !Array.isArray(c.pinned)) throw new Error("jam-speaker: pinned must be a list of Music Assistant uris");
     if (c.size !== undefined && !["kiosk", "normal"].includes(c.size)) throw new Error("jam-speaker: size is kiosk or normal");
+    if (c.rooms !== undefined && !(Array.isArray(c.rooms) && c.rooms.every(r => typeof (r && typeof r === "object" ? r.entity : r) === "string")))
+      throw new Error("jam-speaker: rooms is a list of media_player ids or {entity, name}");
+    if (c.pause_all !== undefined && !(Array.isArray(c.pause_all) && c.pause_all.every(x => typeof x === "string"))) throw new Error("jam-speaker: pause_all is a list of media_player ids");
   }
   setConfig(c) {
     if (this._panel) this._panel.close({silent: true});
@@ -198,7 +206,11 @@ class JamSpeaker extends JamBase {
   get _speakers() {
     return (this._config.speakers || []).map(x => (typeof x === "string" ? {entity: x} : x)).filter(x => x && x.entity && x.entity !== this._config.entity);
   }
-  watched() { return [this._config.entity, ...this._speakers.map(x => x.entity), this._favId()].filter(Boolean); }
+  watched() {
+    const c = this._config, rooms = (c.rooms || []).map(r => (r && typeof r === "object" ? r.entity : r));
+    // kiosk-music: the other rooms and the Pause all players; group_members of any player can name this one's leader
+    return [...new Set([c.entity, ...this._speakers.map(x => x.entity), ...rooms, ...(c.pause_all || []), this._favId()].filter(x => typeof x === "string" && x))];
+  }
   css() { return POWER_CSS + JAM_MU_BASE_CSS + JAM_MU_ROWS_CSS + JAM_SPK_CSS + (this._kiosk ? JAM_SPK_KIOSK_CSS : ""); }
   _room() { const c = this._config; return c.name || friendly(this._hass, c.entity); }
   _artSrc(s) { const a = (s && s.attributes) || {}; return jamMuUrl(this._hass, a.entity_picture_local || a.entity_picture); }

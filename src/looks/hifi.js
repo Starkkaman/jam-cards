@@ -22,7 +22,7 @@
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
+  const CM_NAMES = new Set("kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -39,7 +39,8 @@
     moon: '<path d="M13 10.5A6 6 0 0 1 5.5 3a6 6 0 1 0 7.5 7.5z"/>', lock: '<rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/>',
     kb: '<rect x="1.5" y="4" width="13" height="8" rx="1.5"/><path d="M4 7h.01M6.5 7h.01M9 7h.01M11.5 7h.01M5 9.5h6"/>',
     up: '<path class="f" d="M8 3l6 8H2z"/>', down: '<path class="f" d="M8 13L2 5h12z"/>', left: '<path class="f" d="M3 8l8-6v12z"/>', right: '<path class="f" d="M13 8L5 2v12z"/>',
-    lib: '<path d="M2.5 2.5v11M5.5 2.5v11M8.5 3l3.5 10.5"/>'};
+    lib: '<path d="M2.5 2.5v11M5.5 2.5v11M8.5 3l3.5 10.5"/>',
+    more: '<circle class="f" cx="3" cy="8" r="1.7"/><circle class="f" cx="8" cy="8" r="1.7"/><circle class="f" cx="13" cy="8" r="1.7"/>'};
   const OG = {tree: '<path d="M15 4l7 9h-4l5 7H7l5-7H8z"/><path d="M15 20v6"/>',
     fan: '<circle cx="15" cy="13" r="2"/><path d="M15 11c0-4 1.5-6.5 4-6.5s2.5 4-4 6.5zM17 13c4 0 6.5 1.5 6.5 4s-4 2.5-6.5-4zM15 15c0 4-1.5 6.5-4 6.5s-2.5-4 4-6.5zM13 13c-4 0-6.5-1.5-6.5-4s4-2.5 6.5 4z"/><path d="M15 21v5M11 26h19"/>',
     tv: '<rect x="3" y="6" width="24" height="15" rx="2"/><path d="M11 25h8M15 21v4"/>', spk: '<rect x="8" y="3" width="14" height="24" rx="3"/><circle cx="15" cy="17" r="4.5"/><path d="M15 8h.01"/>',
@@ -1314,7 +1315,7 @@
     const c = card._config, p = spkState(card), name = spkName(card), kio = c.size === "kiosk";
     const root = ce("div", "cm" + (kio ? " kio kspk" : " cw mc")); root.dataset.st = p.active ? "on" : "off";
     b.append(root);
-    if (kio) { spkKiosk(card, root, p); if (card._cmPop) fillPop(card); return true; }
+    if (kio) { spkKiosk(card, root, p); if (card._cmPop) fillPop(card); if (card._kmLib) card._kmLib.update(); return true; }
     const word = p.off ? OFFLINE : p.playing ? "Playing" : p.active ? "Paused" : p.title ? "Idle · last played" : "Idle";
     root.append(nameRow({glyph: og("spk"), name: /speaker/i.test(name) ? name : name + " speaker", word, wordCls: p.off ? "al" : "", open: () => spkPop(card), label: `${name} speaker: open`}));
     root.append(spkNow(p, false));
@@ -1344,11 +1345,11 @@
     const setV = x => jamCall(card, card._hass, "media_player", "volume_set", {entity_id: eid, volume_level: x / 100});
     return fader({card, orient: "h", value: v, lit: true, alwaysLit: true, cls, label: friendly(card._hass, eid) + " volume", disabled: dead(s), live: setV, commit: setV});
   }
-  function grpRows(card, list) {
+  function grpRows(card, list, only) { // only: these speakers, without the "This speaker" row (kiosk-music)
     const c = card._config, h = card._hass, me = stateObj(h, c.entity), meOk = !dead(me) && jamCanGroup(me);
     const lst = ce("div", (list ? "cw " : "") + "lst");
-    const mine = ce("div", "lr"), mt = ce("span"); mt.append(ce("span", "nm", spkName(card)), ce("span", "wd", "This speaker")); mine.append(mt, ce("span")); lst.append(mine);
-    for (const x of card._speakers) {
+    const mine = ce("div", "lr"), mt = ce("span"); mt.append(ce("span", "nm", spkName(card)), ce("span", "wd", "This speaker")); mine.append(mt, ce("span")); if (!only) lst.append(mine);
+    for (const x of only || card._speakers) {
       const o = stateObj(h, x.entity), ok = meOk && !dead(o) && jamCanGroup(o), joined = card._isJoined(x.entity);
       const row = ce("div", "lr"), t = ce("span");
       t.append(ce("span", "nm", x.name || friendly(h, x.entity)), ce("span", "wd", dead(o) ? OFFLINE : joined ? "Grouped" : "Separate"));
@@ -1375,13 +1376,313 @@
       }
     }, onClose: () => { card._cmGrp = false; }});
   }
-  /* Kiosk Music sheet body (size: kiosk): left = player (face, transport, big volume); right = speakers, group or split. */
+  /* Kiosk Music sheet body (size: kiosk): left = player (face, transport, big volume); right = speakers, group or split.
+     kiosk-music (2026-11-18): with `rooms` (the other room's speaker) the left column ends in a big Library key and the right
+     one shows each other room (cover, title · artist, Pause / Play, Join / Leave), Pause all music, and only the speakers
+     that are not a room as group rows. Nothing under 18px; nothing scrolls on the iPad (1024x768) or the Echo (961x601). */
   function spkKiosk(card, root, p) {
+    const c = card._config, h = card._hass, rooms = muRooms(c.rooms, c.entity);
     const med = ce("div", "kmed"), L = ce("div", "cw kcol"), Rc = ce("div", "cw kcol");
-    L.append(spkNow(p, true), spkTransport(card, p, true), blk("Volume", spkFader(card, p, "big")));
-    if (card._speakers.length) Rc.append(lab("Speakers · group or split"), grpRows(card, false), ce("span", "note", grpText(card)));
-    else Rc.append(lab("Library"), key("Browse", "lib", () => card._openPanel(), {key: "library"}));
+    if (!rooms.length) { // as before (no rooms configured)
+      L.append(spkNow(p, true), spkTransport(card, p, true), blk("Volume", spkFader(card, p, "big")));
+      if (card._speakers.length) Rc.append(lab("Speakers · group or split"), grpRows(card, false), ce("span", "note", grpText(card)));
+      else Rc.append(lab("Library"), key("Browse", "lib", () => card._openPanel(), {key: "library"}));
+      med.append(L, Rc); root.append(med); return;
+    }
+    root.classList.add(C("kmus2"));
+    const here = {entity: c.entity, name: spkName(card)}, lead = muLeader(h, c.entity);
+    const ledBy = lead && lead !== c.entity ? rooms.find(r => r.entity === lead) || {entity: lead, name: friendly(h, lead)} : null;
+    // left: this room (when it listens with another room, the player shows the group's music and says so)
+    const word = p.off ? OFFLINE : ledBy ? `With the ${ledBy.name}` : p.playing ? "Playing" : p.active ? "Paused" : p.title ? "Idle · last played" : "Idle";
+    L.append(muNow(h, p.s, `${here.name} · ${word}`, true), spkTransport(card, p, true), blk("Volume", spkFader(card, p, "big")));
+    L.append(muLibKey(() => kioskLibrary(card, {entity: c.entity, name: here.name, rooms, config_entry_id: c.config_entry_id})));
+    // right: the other rooms, Pause all, the speakers that are not a room
+    const orange = !p.playing; // one orange per screen: the own Pause has it while this room plays
+    rooms.slice(0, 2).forEach((r, i) => Rc.append(muRoom(card, here, r, {orange: orange && i === 0, joinKeys: true})));
+    const roomIds = new Set(rooms.map(r => r.entity)), rest = card._speakers.filter(x => !roomIds.has(x.entity));
+    if (rest.length) Rc.append(blk("Other speakers", grpRows(card, false, rest))); // no "This speaker" row: the left column is this speaker
+    Rc.append(muPauseAll(card, muPauseIds(c, rooms))); // at the column's foot, level with Library
     med.append(L, Rc); root.append(med);
+  }
+
+  /* ---------- kiosk music (2026-11-18): the other room, Pause all music, the Library (full screen) ---------- */
+  /* rooms: [id | {entity, name?}] -> [{entity, name}] without this room */
+  function muRooms(list, self) {
+    return (Array.isArray(list) ? list : []).map(x => (typeof x === "string" ? {entity: x} : x))
+      .filter(x => x && typeof x.entity === "string" && /^media_player\./.test(x.entity) && x.entity !== self);
+  }
+  const muName = (h, r) => r.name || friendly(h, r.entity);
+  /* The leader of a player's group (group_members lists the leader first, on the leader and on its members), or null. */
+  function muLeader(h, id) {
+    const s = stateObj(h, id), gm = (s && s.attributes.group_members) || [];
+    if (gm.length > 1 && gm.includes(id)) return gm[0];
+    for (const k in (h && h.states) || {}) { // a member whose own group_members is not filled: look for a leader that lists it
+      if (!k.startsWith("media_player.") || k === id) continue;
+      const m = h.states[k].attributes.group_members || [];
+      if (m.length > 1 && m[0] === k && m.includes(id)) return k;
+    }
+    return null;
+  }
+  /* here vs a room: "with" (here listens with the room: the room leads), "leads" (the room listens with here), "" (apart) */
+  function muRel(h, here, room) {
+    const lh = muLeader(h, here), lr = muLeader(h, room);
+    if (lh && lh === room) return "with";
+    if (lr && lr === here) return "leads";
+    if (lh && lh === lr) return "with"; // both in a third player's group
+    return "";
+  }
+  /* cover art (entity_picture, else MA image) or the grille; size in px (CSS) */
+  function muArt(h, src, playing, cls) {
+    const u = src && jamMuUrl(h, src);
+    if (!u) { const g = grille(playing); if (cls) g.classList.add(...C(cls).split(" ")); return g; }
+    const b = ce("span", "kart" + (cls ? " " + cls : "")), img = document.createElement("img");
+    img.alt = ""; img.decoding = "async"; img.loading = "lazy"; img.src = u;
+    img.onerror = () => { b.replaceWith(grille(playing)); };
+    b.setAttribute("aria-hidden", "true"); b.append(img);
+    return b;
+  }
+  const muPic = s => { const a = (s && s.attributes) || {}; return a.entity_picture_local || a.entity_picture || null; };
+  /* now playing: the cover, a label, title, artist (big: the kiosk player) */
+  function muNow(h, s, label, big) {
+    const a = (s && s.attributes) || {}, off = dead(s), playing = !off && s.state === "playing";
+    const np = ce("div", "np"), t = ce("span");
+    t.append(lab(label), ce("span", "mtitle", a.media_title || (off ? OFFLINE : "Nothing played yet")), ce("span", "msub", a.media_artist || ""));
+    np.append(muArt(h, muPic(s), playing, big ? "" : "sm"), t);
+    return np;
+  }
+  /* The Library key (Music sheet + kiosk home): glyph, word, what is in it. */
+  function muLibKey(run, cls) {
+    const b = key("", "lib", run, {cls: "klib" + (cls ? " " + cls : ""), key: "library", aria: "Music library: search, playlists, albums, artists, radio"});
+    const t = ce("span", "kmsub"); t.append(ce("span", "nm", "Library"), ce("span", "wd", "Search · playlists · albums · radio"));
+    b.append(t);
+    return b;
+  }
+  /* Another room's speaker: cover, "KITCHEN · PLAYING", title · artist, Pause / Play and (joinKeys) Join / Leave.
+     Join = this room listens with that room: media_player.join on the room's player with group_members [this room]
+     (the room leads, its music goes on); Leave = media_player.unjoin this room. When that room listens with this one
+     (this room leads): "Split" = unjoin that room. */
+  function muRoom(card, here, room, o = {}) {
+    const h = card._hass, s = stateObj(h, room.entity), off = dead(s), a = (s && s.attributes) || {};
+    const playing = !off && s.state === "playing", active = !off && ["playing", "paused", "buffering"].includes(s.state);
+    const rel = muRel(h, here.entity, room.entity), name = muName(h, room);
+    const word = off ? OFFLINE : rel === "with" ? "Playing here too" : rel === "leads" ? `With the ${here.name}` : playing ? "Playing" : active ? "Paused" : "Idle";
+    const box = ce("div", "kroom" + (o.home ? " kmhome" : "")); box.dataset.st = playing ? "on" : "off"; box.dataset.room = room.entity;
+    const top = ce(o.open ? "button" : "div", "krt");
+    if (o.open) { top.type = "button"; top.setAttribute("aria-label", `${name} music: ${word}`); top.addEventListener("click", e => { e.stopPropagation(); o.open(); }); }
+    const t = ce("span");
+    t.append(lab(o.home ? name : `${name} · ${word}`), ce("span", "mtitle", a.media_title || (off ? OFFLINE : active ? "" : "Nothing playing")),
+      ce("span", "msub", [a.media_artist, active ? "" : a.media_title ? "last played" : ""].filter(Boolean).join(" · ")));
+    top.append(muArt(h, muPic(s), playing, o.home ? "sm" : ""), t);
+    box.append(top);
+    const ks = ce("div", "krk");
+    const call = (svc, data) => jamCall(card, card._hass, "media_player", svc, data);
+    ks.append(key(playing ? "Pause" : "Play", playing ? "pause" : "play", () => call("media_play_pause", {entity_id: room.entity}),
+      {cls: "big" + (playing && o.orange ? " or" : ""), key: "room-pp:" + room.entity, aria: `${playing ? "Pause" : "Play"} the ${name}`, disabled: off || (!active && !a.media_title)}));
+    if (o.joinKeys) {
+      const can = !off && jamCanGroup(s) && !dead(stateObj(h, here.entity));
+      if (rel === "with") ks.append(key("Leave", "back", () => call("unjoin", {entity_id: here.entity}), {cls: "big", key: "leave:" + room.entity, aria: `${here.name} stops listening with the ${name}`, pressed: true}));
+      else if (rel === "leads") ks.append(key("Split", "back", () => call("unjoin", {entity_id: room.entity}), {cls: "big", key: "split:" + room.entity, aria: `The ${name} stops listening with the ${here.name}`, pressed: true}));
+      else ks.append(key(`Join ${name}`, "spk", () => call("join", {entity_id: room.entity, group_members: [here.entity]}), {cls: "big", key: "join:" + room.entity, aria: `${here.name} plays what the ${name} plays`, disabled: !can}));
+    }
+    box.append(ks);
+    if (o.joinKeys) box.append(ce("span", "note", rel === "with" ? `The ${here.name} plays what the ${name} plays.` : rel === "leads" ? `The ${name} plays what the ${here.name} plays.`
+      : `Join: the ${here.name} plays what the ${name} plays.`));
+    return box;
+  }
+  /* Pause all music: media_player.media_pause on every listed player that plays (one call); off while none plays. */
+  const muPauseIds = (c, rooms) => [...new Set([].concat(c.pause_all || [c.entity, ...rooms.map(r => r.entity), ...((c.speakers || []).map(x => (typeof x === "string" ? x : x && x.entity)))]).filter(x => typeof x === "string"))];
+  function muPauseAll(card, ids, cls, word) {
+    const h = card._hass, on = ids.filter(id => { const s = stateObj(h, id); return s && s.state === "playing"; });
+    const b = key(word || (on.length ? `Pause all music · ${on.length} playing` : "Pause all music"), "pause",
+      () => jamCall(card, card._hass, "media_player", "media_pause", {entity_id: on}), {cls: "big wide kall" + (cls ? " " + cls : ""), key: "pause-all", disabled: !on.length,
+        aria: on.length ? `Pause all music, ${on.length} playing` : "Pause all music, nothing playing"});
+    return b;
+  }
+  /* The kiosk home's music column (jam-kiosk `music`): each other room (tap = the Music sheet), Library + Pause all. */
+  function muHome(card, m, orange) {
+    const h = card._hass, rooms = muRooms(m.rooms, m.entity), here = {entity: m.entity, name: m.name || friendly(h, m.entity)};
+    const col = ce("div", "kmus");
+    const bk = (card._config.dock || []).find(b => b && b.state && b.state.entity === m.entity && Array.isArray(b.cards));
+    rooms.slice(0, 2).forEach((r, i) => col.append(muRoom(card, here, r, {home: true, orange: orange && i === 0, open: bk ? () => cmKioskTap(card, bk) : null})));
+    const row = ce("div", "kmrow"), ids = [...new Set([].concat(m.pause_all || [m.entity, ...rooms.map(r => r.entity)]))];
+    if (m.library !== false) row.append(muLibKey(() => kioskLibrary(card, {entity: m.entity, name: here.name, rooms, config_entry_id: m.config_entry_id}), "kmhome"));
+    if (ids.some(id => { const s = stateObj(h, id); return s && s.state === "playing"; })) row.append(muPauseAll(card, ids, "kmhome", "Pause all"));
+    if (row.children.length) col.append(row);
+    return col;
+  }
+
+  /* ---------- the kiosk Library (full screen, never scrolls) ----------
+     Tabs Search (first: the big on-screen keyboard, results while typing) / Playlists / Albums / Artists / Radio / Recent;
+     results are pages of tiles (as many rows as the screen holds, ‹ › keys); tap = play in this room, ⋯ or a long press = play
+     in this room / another room / both rooms. Music Assistant: get_library (name order, 200 per type, cached 10 min),
+     search (artists, albums, playlists, tracks, radio; 8 per type), play_media; both rooms = media_player.join first. */
+  const KM_TABS = [["search", "Search"], ["playlist", "Playlists"], ["album", "Albums"], ["artist", "Artists"], ["radio", "Radio"], ["recent", "Recent"]];
+  const KM_KB = {abc: ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"], num: ["1234567890", "-'&.,!?()", "/:#+@\""]};
+  function kioskLibrary(card, o) {
+    const H = () => card._hass, cfg = {entity: o.entity, config_entry_id: o.config_entry_id};
+    const here = {entity: o.entity, name: o.name || friendly(H(), o.entity)}, rooms = o.rooms || [];
+    const S = {tab: o.tab || "search", q: "", kb: true, set: "abc", page: 0, data: {}, res: null, seq: 0, menu: null, toast: "", tt: null, deb: null};
+    const ppKey = key("", "play", () => jamCall(card, H(), "media_player", "media_play_pause", {entity_id: here.entity}), {cls: "big", key: "lib-pp"});
+    const api = openSheet({from: card, title: "Library", kicker: `${here.name} · Music`, rule: false, flash: false, fullscreen: true, cls: C("kml"),
+      headerActions: [ppKey], onClose: () => { if (card._kmLib && card._kmLib.api === api) card._kmLib = null; clearTimeout(S.deb); clearTimeout(S.tt); }});
+    api.pop.toggleAttribute("data-n", isNight(api.root));
+    lookHold(card, () => { if (api.isOpen()) api.close({silent: true}); });
+    const root = ce("div", "kmroot"), tabs = ce("div", "kmtabs"), main = ce("div", "kmmain");
+    tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Library");
+    root.append(tabs, main); api.body.append(root);
+    const toastEl = ce("div", "kmtoast"); toastEl.setAttribute("role", "status"); toastEl.setAttribute("aria-live", "polite"); root.append(toastEl);
+    const head = () => {
+      const s = stateObj(H(), here.entity), playing = s && s.state === "playing", a = (s && s.attributes) || {};
+      ppKey.textContent = ""; ppKey.append(ic(playing ? "pause" : "play"), ce("span", "kl", playing ? `Pause · ${a.media_title || here.name}` : a.media_title ? `Play · ${a.media_title}` : "Play"));
+      ppKey.disabled = dead(s) || (!playing && !a.media_title);
+      ppKey.setAttribute("aria-label", `${playing ? "Pause" : "Play"} the ${here.name}`);
+    };
+    const toast = t => { toastEl.textContent = t; toastEl.classList.add(C("on")); clearTimeout(S.tt); S.tt = setTimeout(() => toastEl.classList.remove(C("on")), 3500); };
+    const typeWord = t => (JAM_MU_TYPES[t] || t || "");
+    /* play an item: where = "here" | room entity | "both" */
+    const play = (it, where) => {
+      const h = H(), d = id => { const x = {entity_id: id, media_id: it.uri}; if (JAM_MU_PLAYABLE.has(it.media_type)) x.media_type = it.media_type; return x; };
+      const ma = id => jamCall(card, H(), "music_assistant", "play_media", d(id));
+      if (where === "both") {
+        const r = rooms[0]; if (!r) return;
+        const rel = muRel(h, here.entity, r.entity);
+        // already one group: play on its leader; else this room leads, the other room joins it, then play
+        (rel === "with" ? ma(r.entity) : rel === "leads" ? ma(here.entity)
+          : jamCall(card, h, "media_player", "join", {entity_id: here.entity, group_members: [r.entity]}).then(ok => ok && ma(here.entity)));
+        toast(`Playing ${it.name} in both rooms`); return;
+      }
+      const id = where === "here" ? here.entity : where, rn = where === "here" ? here.name : muName(h, rooms.find(r => r.entity === where) || {entity: where});
+      ma(id); toast(`Playing ${it.name} · ${rn}`);
+    };
+    const menu = it => {
+      S.menu && S.menu.remove();
+      const m = ce("div", "kmmenu"), box = ce("div", "cw kmmbox"); m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "Play " + it.name);
+      const t = ce("div", "kmmh"); t.append(muArt(H(), it.image, false, "sm"), (() => { const x = ce("span"); x.append(ce("span", "mtitle", it.name), ce("span", "msub", [typeWord(it.media_type), it.detail].filter(Boolean).join(" · "))); return x; })());
+      box.append(t);
+      const go = w => () => { m.remove(); S.menu = null; play(it, w); };
+      box.append(key(`Play · ${here.name}`, "play", go("here"), {cls: "big wide or", key: "menu-here"}));
+      for (const r of rooms.slice(0, 2)) box.append(key(`Play · ${muName(H(), r)}`, "spk", go(r.entity), {cls: "big wide", key: "menu-room:" + r.entity}));
+      if (rooms.length) box.append(key(`Play · both rooms`, "spk", go("both"), {cls: "big wide", key: "menu-both"}));
+      box.append(key("Cancel", null, () => { m.remove(); S.menu = null; }, {cls: "big wide", key: "menu-cancel"}));
+      m.addEventListener("click", e => { if (e.target === m) { m.remove(); S.menu = null; } });
+      m.append(box); root.append(m); S.menu = m;
+    };
+    const tile = it => {
+      const t = ce("div", "kmt"), b = ce("button", "kmtp"); b.type = "button"; b.dataset.key = "tile"; b.setAttribute("aria-label", `Play ${it.name} · ${here.name}`);
+      const x = ce("span", "kmtx"); x.append(ce("span", "nm", it.name), ce("span", "wd", [typeWord(it.media_type), it.detail].filter(Boolean).join(" · ")));
+      b.append(muArt(H(), it.image, false, "sm"), x);
+      let lp = null, long = false;
+      b.addEventListener("pointerdown", () => { long = false; clearTimeout(lp); lp = setTimeout(() => { long = true; menu(it); }, 550); });
+      for (const ev of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(ev, () => clearTimeout(lp));
+      b.addEventListener("contextmenu", e => e.preventDefault());
+      b.addEventListener("click", e => { e.stopPropagation(); if (long) { long = false; return; } play(it, "here"); if (motionOn()) oneShot(t, C("kmhit")); });
+      const more = key("", "more", () => menu(it), {cls: "kmmore", key: "more", aria: `More ways to play ${it.name}`});
+      t.append(b, more);
+      return t;
+    };
+    const msg = (title, text, retry) => { const m = ce("div", "kmmsg"); m.append(ce("span", "mtitle", title)); if (text) m.append(ce("span", "note", text));
+      if (retry) m.append(key("Try again", null, retry, {cls: "big", key: "retry"})); return m; };
+    /* data */
+    const load = (t, force) => {
+      if (!force && S.data[t]) return;
+      const h = H(), my = S.data[t] = {status: "loading"};
+      const p = t === "recent" ? jamMuRecent(h, cfg, force ? 0 : 60e3)
+        : jamMuLib(h, cfg, "lib|" + t, "get_library", {media_type: t, order_by: "name", limit: 200}, force ? 0 : 600e3).then(r => jamMuItems(r).map(jamMuItem));
+      p.then(items => { if (S.data[t] === my) S.data[t] = {status: "ok", items}; }, e => { if (S.data[t] === my) S.data[t] = {status: "error", error: jamMuErr(e)}; })
+        .then(() => { if (api.isOpen() && S.tab === t) draw(); });
+    };
+    const search = () => {
+      const q = S.q.trim(); clearTimeout(S.deb);
+      if (q.length < 2) { S.res = null; draw(); return; }
+      const n = ++S.seq, h = H(); S.res = {status: "loading", q}; S.page = 0;
+      jamMuEntry(h, cfg).then(entry => jamMuCall(h, "search", {config_entry_id: entry, name: q, media_type: ["artist", "album", "playlist", "track", "radio"], limit: 8}))
+        .then(r => { if (n !== S.seq) return; const items = [];
+          for (const k of ["artists", "albums", "playlists", "tracks", "radio"]) for (const x of Array.isArray(r[k]) ? r[k] : []) if (x && x.uri) items.push(jamMuItem(x));
+          S.res = {status: "ok", q, items}; }, e => { if (n === S.seq) S.res = {status: "error", q, error: jamMuErr(e)}; })
+        .then(() => { if (n === S.seq && api.isOpen() && S.tab === "search") draw(); });
+    };
+    const typed = () => { clearTimeout(S.deb); S.page = 0; S.deb = setTimeout(search, 450); drawField(); };
+    /* the keyboard (letters / numbers, space, delete, clear, Search = hide it and show the results full screen) */
+    const keyboard = () => {
+      const kb = ce("div", "kmkb"); kb.setAttribute("role", "group"); kb.setAttribute("aria-label", "Keyboard");
+      for (const r of KM_KB[S.set]) {
+        const row = ce("div", "kmkr");
+        for (const ch of r) { const b = key(ch, null, () => { S.q += S.q || S.set === "num" ? ch.toLowerCase() : ch; typed(); }, {cls: "kmkey", aria: ch}); b.dataset.ch = ch; row.append(b); } // a capital first letter, the rest lower case
+        if (r === KM_KB[S.set][2]) row.append(key("⌫", null, () => { S.q = S.q.slice(0, -1); typed(); }, {cls: "kmkey kmwide", key: "kb-del", aria: "Delete"}));
+        kb.append(row);
+      }
+      const last = ce("div", "kmkr");
+      last.append(key(S.set === "abc" ? "123" : "ABC", null, () => { S.set = S.set === "abc" ? "num" : "abc"; draw(); }, {cls: "kmkey kmwide", key: "kb-set"}),
+        key("Space", null, () => { if (S.q && !S.q.endsWith(" ")) { S.q += " "; drawField(); } }, {cls: "kmkey kmspace", key: "kb-space"}),
+        key("Clear", null, () => { S.q = ""; S.res = null; typed(); }, {cls: "kmkey kmwide", key: "kb-clear", disabled: !S.q}),
+        key("Search", "lib", () => { search(); S.kb = false; draw(); }, {cls: "kmkey kmgo or", key: "kb-go", disabled: S.q.trim().length < 2}));
+      kb.append(last);
+      return kb;
+    };
+    let fieldEl = null;
+    const drawField = () => {
+      if (!fieldEl) return;
+      fieldEl.textContent = "";
+      if (S.q) { fieldEl.append(document.createTextNode(S.q)); } else fieldEl.append(ce("span", "kmph", "Artist, album, playlist, song, radio"));
+      if (S.kb) fieldEl.append(ce("i", "kmcaret"));
+      const go = main.querySelector("[data-key=kb-go]"), cl = main.querySelector("[data-key=kb-clear]");
+      if (go) go.disabled = S.q.trim().length < 2; if (cl) cl.disabled = !S.q;
+    };
+    /* a page of tiles in `area` (as many rows of 96px as fit); the pager keys / count go in `bar` */
+    const pageOf = (area, items, bar) => {
+      // the pager bar goes in first, so the area is measured at its real height
+      const count = ce("span", "kmcount", ""), prev = key("", "left", () => { S.page--; draw(); }, {cls: "big kmpg", key: "page-prev", aria: "Previous page"}),
+        next = key("", "right", () => { S.page++; draw(); }, {cls: "big kmpg", key: "page-next", aria: "Next page"});
+      bar.textContent = ""; bar.append(count, prev, next); area.textContent = "";
+      const r = area.getBoundingClientRect(), cols = r.width >= 600 ? 3 : r.width >= 380 ? 2 : 1, gap = 10, th = 96;
+      const rows = Math.max(1, Math.floor((r.height + gap) / (th + gap))), per = cols * rows, pages = Math.max(1, Math.ceil(items.length / per));
+      S.page = Math.max(0, Math.min(S.page, pages - 1));
+      area.style.setProperty("--cols", cols);
+      items.slice(S.page * per, S.page * per + per).forEach(it => area.append(tile(it)));
+      const from = S.page * per + 1, to = Math.min(items.length, from + per - 1);
+      count.textContent = items.length ? `${from}–${to} of ${items.length}` : "";
+      prev.disabled = S.page <= 0; next.disabled = S.page >= pages - 1;
+    };
+    function draw() {
+      if (!api.isOpen()) return;
+      head();
+      tabs.textContent = "";
+      for (const [id, label] of KM_TABS) {
+        const b = ce("button", "kmtab", label); b.type = "button"; b.dataset.tab = id; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(S.tab === id));
+        b.addEventListener("click", () => { if (S.tab === id && !(id === "search" && !S.kb)) return; S.tab = id; S.page = 0; if (id === "search") S.kb = true; draw(); });
+        tabs.append(b);
+      }
+      main.textContent = ""; fieldEl = null;
+      main.className = C("kmmain" + (S.tab === "search" && S.kb ? " kbon" : ""));
+      const area = ce("div", "kmgrid"), bar = ce("div", "kmbar");
+      if (S.tab === "search") {
+        const fr = ce("div", "kmq");
+        fieldEl = ce("button", "kmfield"); fieldEl.type = "button"; fieldEl.setAttribute("aria-label", "Search: " + (S.q || "empty") + (S.kb ? "" : ", tap to type"));
+        fieldEl.addEventListener("click", () => { if (!S.kb) { S.kb = true; draw(); } });
+        fr.append(fieldEl, bar); main.append(fr);
+        drawField();
+        const r = S.res;
+        main.append(area);
+        if (S.kb) main.append(keyboard());
+        if (!r) area.append(msg(S.q.trim().length === 1 ? "Keep typing" : "Search the library", "Type with the keys below; results show as you type. Tap a result to play it here, ⋯ for the other room."));
+        else if (r.status === "loading") area.append(msg("Searching…", ""));
+        else if (r.status === "error") area.append(msg("Search failed", r.error, search));
+        else if (!r.items.length) area.append(msg("No results", `Nothing found for “${r.q}”.`));
+        else pageOf(area, r.items, bar);
+        if (!r || r.status !== "ok" || !r.items.length) bar.textContent = "";
+      } else {
+        main.append(area, bar);
+        load(S.tab);
+        const d = S.data[S.tab];
+        if (!d || d.status === "loading") area.append(msg("Loading…", ""));
+        else if (d.status === "error") area.append(msg("Couldn't load the library", d.error, () => { load(S.tab, true); draw(); }));
+        else if (!d.items.length) area.append(msg(S.tab === "recent" ? "Nothing played yet" : `No ${KM_TABS.find(x => x[0] === S.tab)[1].toLowerCase()}`, "Music Assistant has none in its library."));
+        else pageOf(area, d.items, bar);
+      }
+    }
+    card._kmLib = {api, update: () => { if (api.isOpen()) head(); }};
+    draw();
+    return api;
   }
 
   /* ---------- jam-media compact (the PC row): name row + Sleep / Wake ---------- */
@@ -1485,7 +1786,10 @@
       }
       dock.append(kt);
     });
-    const kh = ce("div", "kh"); kh.append(top, clk, dock);
+    const kh = ce("div", "kh");
+    if (c.music && c.music.entity) { // kiosk-music: the other room + Library + Pause all, in the free space right of the clock
+      const mid = ce("div", "kmid"); mid.append(clk, muHome(card, c.music, orange)); kh.append(top, mid, dock);
+    } else kh.append(top, clk, dock);
     // The mockup measures from the screen edge (44 / 40px; Echo 34 / 28-30px): take off what HA's view already pads.
     const r = card.getBoundingClientRect(), side = echo ? 34 : 44, tb = echo ? 28 : 40, bt = echo ? 30 : 40;
     k.style.setProperty("--kpl", Math.max(12, side - r.left) + "px"); k.style.setProperty("--kpr", Math.max(12, side - (innerWidth - r.right)) + "px");
@@ -1511,6 +1815,7 @@
     }
     if (card._jamSheet) card._jamSheet.hass(h);
     if (card._cmPop && card._cmPop.live) fillPop(card);
+    if (card._kmLib) card._kmLib.update();
     card._fit();
     return true;
   };
@@ -2138,6 +2443,119 @@ div.c-rd{cursor:default}
 @media (max-width:600px){.c-ktv,.c-kspk,.c-kmed{height:auto}.c-kmed{grid-template-columns:minmax(0,1fr)}:host(jam-tv),:host(jam-speaker){height:auto;min-height:0}}
 :host([data-cm-row]){height:auto;min-height:auto}
 .c-kcol{padding:18px;display:grid;gap:14px;align-content:start;min-height:0}
+/* ---------- kiosk music (2026-11-18): the Music sheet with the other room, the home's music column, the Library ----------
+   Nothing under 18px; nothing scrolls (iPad 1024x768, Echo Show 961x601) */
+.c-kart{display:block;width:96px;height:96px;border-radius:12px;overflow:hidden;flex:none;border:1px solid var(--cln);background:var(--ckey)}
+.c-kart img{display:block;width:100%;height:100%;object-fit:cover}
+.c-kart.c-sm{width:72px;height:72px;border-radius:10px}
+.c-gr.c-sm{width:72px;height:72px;padding:12px;gap:6px}.c-gr.c-sm i{width:8px;height:8px}
+.c-kmus2 .c-kcol{display:flex;flex-direction:column;gap:14px;height:100%}
+.c-kmus2 .c-kcol > :last-child{margin-top:auto}
+.c-kmus2 .c-lab{font-size:18px;letter-spacing:.12em}
+.c-kmus2 .c-mtitle{font-size:28px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.c-kmus2 .c-msub{font-size:18px}
+.c-kmus2 .c-note{font-size:18px;line-height:1.3}
+.c-kmus2 .c-k{font-size:20px;min-height:60px}
+.c-kmus2 .c-k .c-ic{width:20px;height:20px}
+.c-kmus2 .c-hf .c-cp b{font-size:18px}
+.c-kmus2 .c-lr{min-height:64px;padding:6px 4px}.c-kmus2 .c-lr .c-nm{font-size:22px}.c-kmus2 .c-lr .c-wd{font-size:18px}
+.c-kroom{display:grid;gap:12px;min-width:0}
+.c-kroom + .c-kroom{border-top:1px solid var(--chair);padding-top:14px}
+.c-krt{appearance:none;border:0;background:none;padding:0;margin:0;color:inherit;font:inherit;text-align:left;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;min-width:0}
+button.c-krt{cursor:pointer}
+.c-krt > span{min-width:0;display:grid;gap:3px}
+.c-kroom .c-mtitle{font-size:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.c-kroom .c-msub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-krk{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}
+.c-k.c-klib{justify-content:flex-start;gap:18px;padding:12px 22px;min-height:88px;text-align:left;border-radius:16px}
+.c-k.c-klib > .c-ic{width:32px;height:32px;stroke-width:1.6}
+.c-kmsub{display:grid;gap:4px;min-width:0}
+.c-kmsub .c-nm{font:500 26px/1.1 var(--body)}
+.c-kmsub .c-wd{font:400 18px/1.2 var(--body);color:var(--cdim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-k.c-kall{min-height:64px}
+/* the kiosk home: the clock left, the music column right (the other room, Library, Pause all) */
+.c-kmid{display:grid;grid-template-columns:auto minmax(300px,440px);justify-content:space-between;align-items:end;gap:28px;min-height:0}
+.c-kmus{display:grid;gap:12px;align-content:end;min-width:0}
+.c-kroom.c-kmhome{background:var(--cpl);border:1px solid var(--cln);border-radius:18px;padding:14px 16px 14px 14px;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px}
+.c-kmhome .c-krt{gap:14px}
+.c-kmhome .c-lab{font-size:18px;letter-spacing:.1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-kmhome .c-mtitle{font-size:24px}
+.c-kmhome .c-msub{font-size:18px}
+.c-kmhome .c-krk{grid-auto-flow:row}
+.c-kmhome .c-krk .c-k{min-height:64px;min-width:64px;font-size:20px;border-radius:14px;padding:8px 18px}
+.c-kmhome .c-krk .c-k .c-ic{width:20px;height:20px}
+.c-kmrow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}
+.c-kmrow .c-k{min-height:76px;border-radius:18px;background:var(--cpl);font-size:22px}
+.c-kmrow .c-k.c-klib{min-height:76px;padding:10px 18px;gap:14px}
+.c-kmrow .c-k.c-klib > .c-ic{width:28px;height:28px}
+.c-kmrow .c-k.c-kall .c-ic{width:20px;height:20px}
+.c-kmrow:has(.c-kall) .c-klib .c-wd{display:none}
+.c-echo .c-kmid{gap:20px;grid-template-columns:auto minmax(300px,420px)}
+.c-echo .c-kmus{gap:10px}
+.c-echo .c-kroom.c-kmhome{padding:10px 12px 10px 10px}
+.c-echo .c-kmhome .c-kart.c-sm,.c-echo .c-kmhome .c-gr.c-sm{width:64px;height:64px}
+.c-echo .c-kmrow .c-k{min-height:68px}
+@container (max-width:760px){.c-kmid{grid-template-columns:minmax(0,1fr)}.c-kmus{display:none}}
+/* the Library sheet */
+.pop.c-kml .body{overflow:hidden;display:block}
+.pop.c-kml .acts > .c-k{min-height:52px;font-size:18px;max-width:380px;border-radius:14px;padding:8px 18px}
+.pop.c-kml .acts > .c-k .kl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.c-kmroot{position:relative;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);gap:14px;color:var(--cink);font-family:var(--body)}
+.c-kmtabs{display:flex;gap:8px;min-width:0}
+.c-kmtab{appearance:none;border:1px solid var(--cln);background:var(--ckey);color:var(--cink);border-radius:999px;min-height:56px;padding:0 22px;font:500 20px var(--body);cursor:pointer;white-space:nowrap}
+.pop .body .c-kmtab[aria-selected=true]{background:var(--cink);color:var(--cgd);border-color:var(--cink)}
+.c-k.c-kmgo.c-or:disabled{background:var(--ckey);border-color:var(--cln);color:var(--cdim)}
+.c-kmmain{display:flex;flex-direction:column;gap:12px;min-height:0}
+.c-kmq{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+.c-kmq .c-kmbar{min-height:0}
+.c-kmfield{appearance:none;cursor:text;text-align:left;min-height:64px;border-radius:14px;border:2px solid var(--cink);background:var(--cpl);color:var(--cink);font:500 28px var(--body);padding:0 20px;display:flex;align-items:center;white-space:pre;overflow:hidden;min-width:0}
+.c-kmph{color:var(--cdim);font-size:22px}
+.c-kmcaret{display:inline-block;width:3px;height:32px;background:var(--cor);margin-left:2px;flex:none}
+.c-kmgrid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));grid-auto-rows:96px;gap:10px;align-content:start;overflow:hidden}
+.c-kmt{display:grid;grid-template-columns:minmax(0,1fr) 60px;background:var(--cpl);border:1px solid var(--cln);border-radius:14px;overflow:hidden;min-width:0}
+.c-kmt.c-kmhit{animation:c-kmhit calc(700ms * var(--jam-motion,1)) ease-out}
+@keyframes c-kmhit{from{box-shadow:inset 0 0 0 3px var(--cor)}to{box-shadow:inset 0 0 0 3px transparent}}
+.c-kmtp{appearance:none;border:0;background:none;display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:center;padding:0 0 0 11px;text-align:left;cursor:pointer;color:var(--cink);min-width:0;-webkit-touch-callout:none;user-select:none}
+.c-kmtx{min-width:0;display:grid;gap:3px}
+.c-kmtx .c-nm{font:500 21px/1.15 var(--body);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.c-kmtx .c-wd{font:400 18px/1.2 var(--body);color:var(--cdim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-k.c-kmmore{border:0;border-left:1px solid var(--cln);border-radius:0;background:transparent;min-height:0;height:100%;padding:0}
+.c-k.c-kmmore .c-ic{width:24px;height:24px}
+.c-kmbar{display:flex;align-items:center;gap:10px;justify-content:flex-end;min-height:56px}
+.c-kmbar:empty{display:none}
+.c-kmcount{font:500 18px var(--cmono);color:var(--cdim);margin-right:6px;white-space:nowrap}
+.c-k.c-kmpg{width:76px;min-height:56px}.c-k.c-kmpg .c-ic{width:22px;height:22px}
+.c-kmq .c-k.c-kmpg{min-height:64px}
+.c-kmkb{display:grid;gap:8px;--kbh:60px}
+.c-kmkr{display:flex;gap:8px;justify-content:center}
+.c-k.c-kmkey{flex:1 1 0;min-height:var(--kbh);max-width:96px;padding:0;font:500 26px var(--body);border-radius:12px}
+.c-k.c-kmwide{flex:1.5 1 0;max-width:150px;font-size:20px}
+.c-k.c-kmspace{flex:5 1 0;max-width:none;font-size:20px}
+.c-k.c-kmgo{flex:2 1 0;max-width:230px;font-size:20px}
+.c-k.c-kmgo .c-ic{width:20px;height:20px}
+.c-kmmsg{grid-column:1/-1;display:grid;gap:10px;align-content:start;justify-items:start;padding:6px 4px}
+.c-kmmsg .c-mtitle{font-size:26px}.c-kmmsg .c-note{font-size:18px;line-height:1.35;max-width:640px}
+.c-kmmsg .c-k{font-size:20px;min-height:56px}
+.c-kmmenu{position:absolute;inset:-6px;z-index:3;display:grid;place-items:center;background:rgba(10,12,18,.5)}
+.c-kmmbox{width:min(520px,94%);padding:20px;display:grid;gap:12px}
+.c-kmmh{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;margin-bottom:4px}
+.c-kmmh > span{min-width:0;display:grid;gap:3px}
+.c-kmmh .c-mtitle{font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c-kmmh .c-msub{font-size:18px}
+.c-kmmbox .c-k{min-height:60px;font-size:20px;justify-content:flex-start;padding:8px 20px}
+.c-kmmbox .c-k .c-ic{width:20px;height:20px}
+.c-kmtoast{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);z-index:4;max-width:90%;background:var(--cink);color:var(--cgd);font:500 20px var(--body);padding:14px 22px;border-radius:14px;opacity:0;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity calc(200ms * var(--jam-motion,1))}
+.c-kmtoast.c-on{opacity:1}
+@media (max-height:640px){
+  .c-kmroot{gap:10px}.c-kmmain{gap:10px}
+  .c-kmtab{min-height:50px;font-size:19px;padding:0 18px}
+  .c-kmfield{min-height:54px;font-size:24px}.c-kmq .c-k.c-kmpg{min-height:54px}
+  .c-kmkb{--kbh:48px;gap:6px}.c-kmkr{gap:6px}
+  .c-kmus2 .c-kcol{gap:10px;padding:14px}
+  .c-kmus2 .c-gr,.c-kmus2 .c-kart{width:80px;height:80px}.c-kmus2 .c-gr{padding:12px;gap:6px}
+  .c-kmus2 .c-k{min-height:54px}.c-kmus2 .c-k.c-klib{min-height:76px}.c-kmus2 .c-k.c-kall{min-height:56px}
+  .c-kmus2 .c-mtitle{font-size:24px}.c-kroom .c-mtitle{font-size:22px}
+  .c-kmus2 .c-kart.c-sm,.c-kmus2 .c-gr.c-sm{width:64px;height:64px}
+}
 .c-kcol > .c-sum{border:0;padding:0;background:none}
 .c-kio .c-sum .c-mtitle.c-xl{font-size:28px}
 `;
