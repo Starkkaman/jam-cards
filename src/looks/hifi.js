@@ -22,7 +22,7 @@
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpa kmpcov kmpi kmpt kmpk kmpv kmj kmjr kmjk kmjv kmjsplit xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
+  const CM_NAMES = new Set("kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpa kmpcov kmpi kmpt kmpk kmpv kmj kmcr kmc kmct kmcv kmcs kmcl kmcn xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -43,9 +43,7 @@
     more: '<circle class="f" cx="3" cy="8" r="1.7"/><circle class="f" cx="8" cy="8" r="1.7"/><circle class="f" cx="13" cy="8" r="1.7"/>',
     shuffle: '<path d="M1.5 4.5h3l6 7h4M1.5 11.5h3l6-7h4M12.5 2.5l2 2-2 2M12.5 9.5l2 2-2 2"/>',
     heart: '<path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 5a3 3 0 0 1 6 1.2C14 10 8 13.5 8 13.5z"/>',
-    heartOn: '<path class="f" d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 5a3 3 0 0 1 6 1.2C14 10 8 13.5 8 13.5z"/>',
-    bring: '<path d="M8 1.5v8M4.5 6L8 9.5 11.5 6M2.5 13.5h11"/>', go: '<path d="M2 8h10M8.5 4L12.5 8 8.5 12M14 2.5v11"/>',
-    split: '<path d="M8 14.5V9L3 3.5M8 9l5-5.5M3 7V3.5h3.5M13 7V3.5H9.5"/>'};
+    heartOn: '<path class="f" d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 5a3 3 0 0 1 6 1.2C14 10 8 13.5 8 13.5z"/>'};
   const OG = {tree: '<path d="M15 4l7 9h-4l5 7H7l5-7H8z"/><path d="M15 20v6"/>',
     fan: '<circle cx="15" cy="13" r="2"/><path d="M15 11c0-4 1.5-6.5 4-6.5s2.5 4-4 6.5zM17 13c4 0 6.5 1.5 6.5 4s-4 2.5-6.5-4zM15 15c0 4-1.5 6.5-4 6.5s-2.5-4 4-6.5zM13 13c-4 0-6.5-1.5-6.5-4s4-2.5 6.5 4z"/><path d="M15 21v5M11 26h19"/>',
     tv: '<rect x="3" y="6" width="24" height="15" rx="2"/><path d="M11 25h8M15 21v4"/>', spk: '<rect x="8" y="3" width="14" height="24" rx="3"/><circle cx="15" cy="17" r="4.5"/><path d="M15 8h.01"/>',
@@ -1517,35 +1515,42 @@
       vrow.append(key("", fon ? "heartOn" : "heart", () => card._favPress(), {cls: "big", aria: "Favourite", pressed: fon, key: "favorite", disabled: idle}));
     }
     I.append(vrow);
-    // bottom: Speakers (both directions; grouped: the members' volumes + Split)
-    const J = ce("div", "kmj"), row = ce("div", "kmjr");
-    const two = (glyph, nm, wd, run, o) => { const b = key("", glyph, run, {cls: "kmjk" + (o.cls ? " " + o.cls : ""), key: o.key, aria: o.aria, disabled: o.disabled});
-      const t = ce("span", "kmsub"); t.append(ce("span", "nm", nm), ce("span", "wd", wd)); b.append(t); return b; };
-    if (grouped) {
-      J.append(lab(`Speakers · ${who} together`));
-      for (const id of gm.filter(x => x !== here.entity)) {
-        const ms = stateObj(h, id), v = ce("div", "kmjv");
-        v.append(ce("span", "nm", nameOf(id)), spkFader(card, p, "big", id)); row.append(v);
-        if (dead(ms)) v.dataset.off = "";
+    // bottom: room switches (Isaac, 2026-11-18, Sonos style): one chip per room, on = "plays this music".
+    // This room: always on. Off -> on: join on this music's leader with that room. On -> off: unjoin that room (the
+    // leader's chip: this room leaves the group instead). An off room that plays other music shows it and a quiet Listen:
+    // this room joins that room's music (join on that room's player with this room as member).
+    const J = ce("div", "kmj"), row = ce("div", "kmcr"), leader = grouped ? lead : here.entity, inGrp = new Set(grouped ? gm : [here.entity]);
+    J.append(lab(a.media_title && active ? `Speakers · playing “${a.media_title}”` : "Speakers"));
+    const roomIds = new Set(rooms.map(r => r.entity));
+    const list = [{entity: here.entity, name: here.name}, ...rooms.slice(0, 2), ...card._speakers.filter(x => !roomIds.has(x.entity) && x.entity !== here.entity)].slice(0, 3);
+    const meOk = !dead(me) && jamCanGroup(me);
+    for (const x of list) {
+      const xs = stateObj(h, x.entity), xa = (xs && xs.attributes) || {}, xoff = dead(xs), self = x.entity === here.entity, on = inGrp.has(x.entity);
+      const name = x.name || nameOf(x.entity), ok = self || (meOk && !xoff && jamCanGroup(xs));
+      const xplay = !xoff && ["playing", "paused", "buffering"].includes(xs.state), what = [xa.media_title, xa.media_artist].filter(Boolean).join(" · ");
+      const chip = ce("div", "kmc"); chip.dataset.on = String(on); chip.dataset.room = x.entity;
+      const t = ce("button", "kmct"); t.type = "button"; t.dataset.key = "room:" + x.entity; t.setAttribute("aria-pressed", String(on));
+      const tx = ce("span", "kmsub");
+      tx.append(ce("span", "nm", name), ce("span", "wd", xoff ? OFFLINE : self ? "This room" : on ? (x.entity === leader ? "Joined · leads" : "Joined") : xplay && what ? what : "Not playing"));
+      t.append(ind("led", on, "var(--cor)"), tx);
+      if (self) { t.setAttribute("aria-disabled", "true"); t.setAttribute("aria-label", `${name}: always plays here`); }
+      else {
+        t.setAttribute("aria-label", `${name}: ${on ? "plays this music, tap to stop it there" : "tap to play this music there too"}`);
+        if (!ok) t.disabled = true;
+        t.addEventListener("click", e => { e.stopPropagation();
+          if (!on) call("join", {entity_id: leader, group_members: [x.entity]});
+          else call("unjoin", {entity_id: x.entity === leader ? here.entity : x.entity}); });
       }
-      row.append(key("Split", "split", () => call("unjoin", {entity_id: gm.filter(x => x !== lead)}), {cls: "big kmjsplit", key: "split", aria: `Split ${who}: each plays on its own`}));
-    } else {
-      J.append(lab("Speakers"));
-      const meOk = !dead(me) && jamCanGroup(me);
-      for (const r of rooms.slice(0, 1)) {
-        const rs = stateObj(h, r.entity), ra = (rs && rs.attributes) || {}, ok = meOk && !dead(rs) && jamCanGroup(rs);
-        const ron = !dead(rs) && ["playing", "paused", "buffering"].includes(rs.state), name = muName(h, r);
-        row.append(two("bring", `Bring ${name} here`, "Plays this music too", () => call("join", {entity_id: here.entity, group_members: [r.entity]}),
-          {key: "bring:" + r.entity, aria: `Bring the ${name} here: it plays what the ${here.name} plays`, disabled: !ok}));
-        row.append(two("go", `Go to ${name}`, dead(rs) ? OFFLINE : ron ? [ra.media_title, ra.media_artist].filter(Boolean).join(" · ") || "Playing" : "Nothing playing there",
-          () => call("join", {entity_id: r.entity, group_members: [here.entity]}), {key: "go:" + r.entity, aria: `Go to the ${name}: the ${here.name} plays what the ${name} plays`, disabled: !ok || !ron}));
-      }
-      const roomIds = new Set(rooms.map(r => r.entity));
-      for (const x of card._speakers.filter(x => !roomIds.has(x.entity)).slice(0, 1)) { // a speaker that is not a room: Bring here only
-        const xs = stateObj(h, x.entity), name = x.name || friendly(h, x.entity);
-        row.append(two("bring", `Bring ${name} here`, dead(xs) ? OFFLINE : "Plays this music too", () => call("join", {entity_id: here.entity, group_members: [x.entity]}),
-          {key: "bring:" + x.entity, aria: `Bring ${name} here`, disabled: !meOk || dead(xs) || !jamCanGroup(xs)}));
-      }
+      chip.append(t);
+      if (on && !xoff) { // its own small volume
+        const v = Math.round((Number(xa.volume_level) || 0) * 100), cv = ce("div", "kmcv");
+        const st = d => () => call("volume_set", {entity_id: x.entity, volume_level: Math.max(0, Math.min(100, v + d)) / 100});
+        cv.append(key("", "minus", st(-5), {cls: "kmcs", aria: `${name} quieter`, key: "vol-down:" + x.entity}), ce("span", "kmcn num", String(v)),
+          key("", "plus", st(5), {cls: "kmcs", aria: `${name} louder`, key: "vol-up:" + x.entity}));
+        chip.append(cv);
+      } else if (!on && xplay && what && ok && rooms.some(r => r.entity === x.entity)) // the other way round, quietly
+        chip.append(key("Listen", "", () => call("join", {entity_id: x.entity, group_members: [here.entity]}), {cls: "kmonk kmcl", key: "listen:" + x.entity, aria: `${here.name} listens with the ${name}: ${what}`}));
+      row.append(chip);
     }
     J.append(row);
     box.append(L, I, J);
@@ -2546,15 +2551,18 @@ div.c-rd{cursor:default}
 .c-kmpv .c-hf .c-cp b{font-size:18px}
 .c-kmj{grid-column:1 / -1;display:grid;gap:10px;border-top:1px solid var(--chair);padding-top:16px}
 .c-kmj > .c-lab{font-size:18px;letter-spacing:.12em}
-.c-kmjr{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}
-.c-k.c-kmjk{justify-content:flex-start;gap:16px;padding:10px 18px;min-height:80px;text-align:left;border-radius:16px}
-.c-k.c-kmjk > .c-ic{width:26px;height:26px;flex:none}
-.c-kmjk .c-kmsub .c-nm{font-size:22px}
-.c-kmjv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;min-height:80px}
-.c-kmjv > .c-nm{font:500 22px var(--body)}
-.c-kmjv .c-hf .c-cp b,.c-kmpv .c-hf .c-cp b{font-size:18px}
-.c-kmjr:has(.c-kmjv){grid-auto-columns:minmax(0,2fr) minmax(0,1fr)}
-.c-k.c-kmjsplit{min-height:80px;font-size:22px;border-radius:16px}.c-k.c-kmjsplit .c-ic{width:24px;height:24px}
+.c-kmcr{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}
+.c-kmc{display:flex;align-items:center;gap:6px;min-height:80px;padding:0 10px 0 0;border:1px solid var(--cln);border-radius:16px;background:var(--ckey);min-width:0}
+.c-kmc[data-on=true]{border-color:var(--cink);box-shadow:inset 0 0 0 1px var(--cink)}
+.c-kmct{appearance:none;border:0;background:none;color:inherit;font:inherit;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 0 10px 14px;flex:1;min-width:0;align-self:stretch;text-align:left;border-radius:16px}
+.c-kmct[aria-disabled=true]{cursor:default}.c-kmct:disabled{opacity:.5;cursor:default}
+.c-kmct .c-ind.c-led{width:16px;height:16px;flex:none}.c-kmct .c-ind.c-led::after{inset:2px}
+.c-kmct .c-kmsub .c-nm{font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-kmcv{display:flex;align-items:center;gap:2px;flex:none}
+.c-kmc .c-kmcv .c-kmcn{font:500 18px/1 var(--cmono);min-width:34px;text-align:center}
+.c-k.c-kmcs{width:38px;min-height:48px;padding:0;background:none;border-color:transparent;box-shadow:none;flex:none}.c-k.c-kmcs .c-ic{width:18px;height:18px}
+.c-k.c-kmcs:active{background:var(--cpl)}
+.c-k.c-kmonk.c-kmcl{min-height:48px;padding:4px 10px;font-size:18px;color:var(--cink);text-decoration:underline;text-underline-offset:4px}
 @media (max-height:640px){ /* the Echo Show (961x601) */
   .c-kmp{padding:18px;grid-template-columns:220px minmax(0,1fr);column-gap:22px;row-gap:12px}
   .c-kart.c-kmpcov,.c-gr.c-kmpcov{width:220px;height:220px;border-radius:14px}
@@ -2565,9 +2573,8 @@ div.c-rd{cursor:default}
   .c-kmpk .c-k{min-height:60px}
   .c-kmpv .c-k{width:56px;min-height:54px}
   .c-kmj{padding-top:10px;gap:8px}
-  .c-k.c-kmjk{min-height:64px;padding:8px 14px;gap:12px}.c-k.c-kmjk > .c-ic{width:22px;height:22px}
-  .c-kmjk .c-kmsub .c-nm{font-size:20px}
-  .c-kmjv,.c-k.c-kmjsplit{min-height:64px}
+  .c-kmc{min-height:66px;padding-right:6px}.c-kmct{padding:6px 0 6px 12px;gap:10px}.c-kmct .c-kmsub .c-nm{font-size:20px}
+  .c-k.c-kmcs{width:36px;min-height:44px}.c-kmc .c-kmcv .c-kmcn{min-width:30px}
 }
 .c-k.c-klib{justify-content:flex-start;gap:18px;padding:12px 22px;min-height:88px;text-align:left;border-radius:16px}
 .c-k.c-klib > .c-ic{width:32px;height:32px;stroke-width:1.6}
