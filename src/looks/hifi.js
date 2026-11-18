@@ -22,7 +22,7 @@
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpa kmpcov kmpi kmpt kmpk kmpv kmj kmcr kmc kmct kmcv kmcs kmcl kmcn xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
+  const CM_NAMES = new Set("kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpi kmpt kmpk kmpv kmj kmcv kmcs kmcn kmhd kmht kmvb kmvl kmsl kmsr kmst kmins xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -1455,14 +1455,30 @@
     if (s.state === "playing" && isFinite(at)) pos += (Date.now() - at) / 1000;
     return {pos: Math.min(dur, pos), dur};
   }
-  /* The kiosk Music sheet with `rooms` (Isaac, 2026-11-18): one full-screen now-playing card.
-     Left: the big cover and the Library key. Right: room · state, the title, artist · album, the progress line, Prev /
-     Play-Pause / Next, volume - fader +, Shuffle / Favourite (when the player has them).
-     Grouped: the card shows the group's music (the leader's state), "Living room + Kitchen" in the room line, and the
-     transport acts on the leader. Bottom, Speakers: apart, per room "Bring <room> here" (join on this player with
-     group_members [room]) and "Go to <room>" (join on the room's player with group_members [this player], the button
-     shows what the room plays), plus "Bring <speaker> here" for speakers that are not rooms; grouped, each other member's
-     volume and one Split (unjoin every member). Idle: the last track or "Nothing playing" with the Library key orange. */
+  /* The kiosk Music sheet with `rooms` (Isaac, 2026-11-18): one full-screen now-playing card, two columns.
+     Left, the music: room · state over the cover beside the title and artist · album; the progress line, Prev / Play-Pause /
+     Next, volume - fader + with Shuffle / Favourite (when the player has them), the Library key. Right, Speakers (music4,
+     Isaac: "Real toggle switches"): "SPEAKERS", a plain status ("Playing in Living room + Kitchen" / "Nothing playing") and
+     one row per speaker (this room, the other room, a speaker that is not a room), each a real switch meaning "this speaker
+     plays the music shown on the left". The whole row toggles; an on row has its own volume (- n +). This room is always on
+     (the switch shown on, locked). An off room that plays other music gets one plain line under its row, "Play the
+     Kitchen's music here instead". The UI never says lead / leader / joined / group / sync.
+     When this room listens to another player's music (MA's group: the other player is the group's leader), the card shows
+     that music ("Living room + Kitchen" in the room line) and the transport acts on that player.
+     Service calls (exactly these):
+       - switch on (another speaker):  media_player.join {entity_id: <the music's player: this room, or the player this
+         room listens with>, group_members: [speaker]}
+       - switch off, the speaker only listens: media_player.unjoin {entity_id: speaker}
+       - switch off, the speaker is the one whose music this room listens to (the music must keep playing HERE), in order:
+         1. media_player.unjoin {entity_id: this room}
+         2. music_assistant.transfer_queue {entity_id: this room, source_player: speaker, auto_play: true} (MA moves the
+            queue, the track and its position here)
+         3. media_player.join {entity_id: this room, group_members: [the other speakers that were on]} (only if any)
+         4. media_player.media_stop {entity_id: speaker} (the speaker is silent even if MA left it playing)
+       - "Play the <room>'s music here instead": media_player.join {entity_id: room, group_members: [this room]}
+       - the big volume with more than one speaker on ("All rooms"): media_player.volume_set on every speaker that is on,
+         each moved by the same amount from its own level (the rooms keep their balance); one speaker: this room only.
+     Idle: the last track or "Nothing playing" with the Library key orange. */
   function muPlayer(card, root, p, rooms) {
     const c = card._config, h = card._hass, here = {entity: c.entity, name: spkName(card)};
     root.classList.add(C("kmp3"));
@@ -1473,18 +1489,18 @@
     const playing = !off && s.state === "playing", active = !off && ["playing", "paused", "buffering"].includes(s.state);
     const idle = !active && !playing;
     const call = (svc, data) => jamCall(card, card._hass, "media_player", svc, data);
+    const me = stateObj(h, here.entity), inGrp = new Set(grouped ? gm : [here.entity]);
+    const onIds = [here.entity, ...[...inGrp].filter(x => x !== here.entity)].filter(id => !dead(stateObj(h, id)));
+    const many = onIds.length > 1;
     const box = ce("div", "cw kmp" + (idle ? " kmpidle" : ""));
-    // left: cover + Library
-    const L = ce("div", "kmpa");
-    L.append(muArt(h, muPic(s), playing, "kmpcov"));
-    const lib = muLibKey(() => kioskLibrary(card, {entity: here.entity, name: here.name, rooms, config_entry_id: c.config_entry_id}), idle ? "or" : "", "Search & browse");
-    L.append(lib);
-    // right: what plays, transport, volume
-    const I = ce("div", "kmpi");
+    // left: the music
+    const I = ce("div", "kmpi"), hd = ce("div", "kmhd"), tx = ce("div", "kmht");
     const who = grouped ? [here.entity, ...gm.filter(x => x !== here.entity)].map(nameOf).join(" + ") : here.name;
     const word = off ? OFFLINE : playing ? "Playing" : active ? "Paused" : a.media_title ? "Idle · last played" : "Idle";
-    I.append(lab(`${who} · ${word}`), ce("span", "mtitle", a.media_title || (off ? OFFLINE : "Nothing playing")),
+    tx.append(ce("span", "mtitle", a.media_title || (off ? OFFLINE : "Nothing playing")),
       ce("span", "msub", [a.media_artist, a.media_album_name].filter(Boolean).join(" · ") || (idle ? "Pick something in the Library" : "")));
+    hd.append(muArt(h, muPic(s), playing, "kmpcov"), tx);
+    I.append(lab(`${who} · ${word}`), hd);
     const pp = muPos(s);
     if (pp && active) {
       const row = ce("div", "kmpt"), t0 = ce("span", "num", muClock(pp.pos)), bar = ce("div", "prog"), fill = ce("i"), t1 = ce("span", "num", muClock(pp.dur));
@@ -1501,10 +1517,16 @@
       key(playing ? "Pause" : "Play", playing ? "pause" : "play", on("media_play_pause"), {cls: "big" + (playing ? " or" : ""), key: "play_pause", disabled: off || (idle && !a.media_title)}),
       key("", "next", on("media_next_track"), {cls: "big", aria: "Next track", key: "next", disabled: off || idle}));
     I.append(k3);
-    const vrow = ce("div", "kmpv"), me = stateObj(h, here.entity), vol = Math.round((Number(me && me.attributes.volume_level) || 0) * 100);
-    const step = d => () => call("volume_set", {entity_id: here.entity, volume_level: Math.max(0, Math.min(100, vol + d)) / 100});
-    vrow.append(key("", "minus", step(-5), {cls: "big", aria: `${here.name} quieter`, key: "vol-down", disabled: dead(me)}), spkFader(card, p, "big"),
-      key("", "plus", step(5), {cls: "big", aria: `${here.name} louder`, key: "vol-up", disabled: dead(me)}));
+    // the big volume: this room; with more than one speaker on, every one of them ("All rooms"), each by the same amount
+    const volOf = id => Math.round((Number((stateObj(h, id) || {attributes: {}}).attributes.volume_level) || 0) * 100);
+    const vol = volOf(here.entity), v0 = Object.fromEntries(onIds.map(id => [id, volOf(id)]));
+    const clamp = x => Math.max(0, Math.min(100, Math.round(x)));
+    const setAll = x => Promise.all((many ? onIds : [here.entity]).map(id => call("volume_set", {entity_id: id, volume_level: clamp((id in v0 ? v0[id] : vol) + x - vol) / 100})));
+    const vrow = ce("div", "kmpv");
+    const big = many ? fader({card, orient: "h", value: vol, lit: true, alwaysLit: true, cls: "big", label: "All rooms volume", disabled: dead(me), live: setAll, commit: setAll})
+      : spkFader(card, p, "big");
+    vrow.append(key("", "minus", () => setAll(clamp(vol - 5)), {cls: "big", aria: many ? "All rooms quieter" : `${here.name} quieter`, key: "vol-down", disabled: dead(me)}), big,
+      key("", "plus", () => setAll(clamp(vol + 5)), {cls: "big", aria: many ? "All rooms louder" : `${here.name} louder`, key: "vol-up", disabled: dead(me)}));
     if (((Number(a.supported_features) || 0) & 32768) && c.show_shuffle !== false) {
       const sh = a.shuffle === true;
       vrow.append(key("", "shuffle", () => call("shuffle_set", {entity_id: target, shuffle: !sh}), {cls: "big", aria: "Shuffle", pressed: sh, key: "shuffle", disabled: off || idle}));
@@ -1514,46 +1536,51 @@
       const tk = typeof card._trackKey === "function" ? card._trackKey(s) : null, fon = !idle && !!tk && typeof JAM_MU !== "undefined" && JAM_MU.fav.get(tk) === true;
       vrow.append(key("", fon ? "heartOn" : "heart", () => card._favPress(), {cls: "big", aria: "Favourite", pressed: fon, key: "favorite", disabled: idle}));
     }
-    I.append(vrow);
-    // bottom: room switches (Isaac, 2026-11-18, Sonos style): one chip per room, on = "plays this music".
-    // This room: always on. Off -> on: join on this music's leader with that room. On -> off: unjoin that room (the
-    // leader's chip: this room leaves the group instead). An off room that plays other music shows it and a quiet Listen:
-    // this room joins that room's music (join on that room's player with this room as member).
-    const J = ce("div", "kmj"), row = ce("div", "kmcr"), leader = grouped ? lead : here.entity, inGrp = new Set(grouped ? gm : [here.entity]);
-    J.append(lab(a.media_title && active ? `Speakers · playing “${a.media_title}”` : "Speakers"));
+    if (many) { const vb = ce("div", "kmvb"); vb.append(lab("All rooms", "kmvl"), vrow); I.append(vb); } else I.append(vrow);
+    I.append(muLibKey(() => kioskLibrary(card, {entity: here.entity, name: here.name, rooms, config_entry_id: c.config_entry_id}), idle ? "or" : "", "Search & browse"));
+    // right: Speakers (see the header for the calls)
+    const J = ce("div", "kmj"), list = ce("div", "kmsl");
+    J.append(lab("Speakers"), ce("span", "kmst", active ? `${playing || s.state === "buffering" ? "Playing" : "Paused"} in ${onIds.map(nameOf).join(" + ") || here.name}` : "Nothing playing"));
     const roomIds = new Set(rooms.map(r => r.entity));
-    const list = [{entity: here.entity, name: here.name}, ...rooms.slice(0, 2), ...card._speakers.filter(x => !roomIds.has(x.entity) && x.entity !== here.entity)].slice(0, 3);
+    const spk = [{entity: here.entity, name: here.name}, ...rooms.slice(0, 2), ...card._speakers.filter(x => !roomIds.has(x.entity) && x.entity !== here.entity)].slice(0, 3);
     const meOk = !dead(me) && jamCanGroup(me);
-    for (const x of list) {
-      const xs = stateObj(h, x.entity), xa = (xs && xs.attributes) || {}, xoff = dead(xs), self = x.entity === here.entity, on = inGrp.has(x.entity);
+    const keepHere = async x => { // x's music keeps playing here, x stops (1-4 in the header)
+      const rest = [...inGrp].filter(id => id !== x && id !== here.entity);
+      if (!(await call("unjoin", {entity_id: here.entity}))) return;
+      if (!(await jamCall(card, card._hass, "music_assistant", "transfer_queue", {entity_id: here.entity, source_player: x, auto_play: true}))) return;
+      if (rest.length && !(await call("join", {entity_id: here.entity, group_members: rest}))) return;
+      await call("media_stop", {entity_id: x});
+    };
+    for (const x of spk) {
+      const xs = stateObj(h, x.entity), xa = (xs && xs.attributes) || {}, xoff = dead(xs), self = x.entity === here.entity, xon = inGrp.has(x.entity);
       const name = x.name || nameOf(x.entity), ok = self || (meOk && !xoff && jamCanGroup(xs));
       const xplay = !xoff && ["playing", "paused", "buffering"].includes(xs.state), what = [xa.media_title, xa.media_artist].filter(Boolean).join(" · ");
-      const chip = ce("div", "kmc"); chip.dataset.on = String(on); chip.dataset.room = x.entity;
-      const t = ce("button", "kmct"); t.type = "button"; t.dataset.key = "room:" + x.entity; t.setAttribute("aria-pressed", String(on));
-      const tx = ce("span", "kmsub");
-      tx.append(ce("span", "nm", name), ce("span", "wd", xoff ? OFFLINE : self ? "This room" : on ? (x.entity === leader ? "Joined · leads" : "Joined") : xplay && what ? what : "Not playing"));
-      t.append(ind("led", on, "var(--cor)"), tx);
-      if (self) { t.setAttribute("aria-disabled", "true"); t.setAttribute("aria-label", `${name}: always plays here`); }
-      else {
-        t.setAttribute("aria-label", `${name}: ${on ? "plays this music, tap to stop it there" : "tap to play this music there too"}`);
-        if (!ok) t.disabled = true;
-        t.addEventListener("click", e => { e.stopPropagation();
-          if (!on) call("join", {entity_id: leader, group_members: [x.entity]});
-          else call("unjoin", {entity_id: x.entity === leader ? here.entity : x.entity}); });
-      }
-      chip.append(t);
-      if (on && !xoff) { // its own small volume
-        const v = Math.round((Number(xa.volume_level) || 0) * 100), cv = ce("div", "kmcv");
-        const st = d => () => call("volume_set", {entity_id: x.entity, volume_level: Math.max(0, Math.min(100, v + d)) / 100});
+      const row = ce("div", "kmsr"); row.dataset.on = String(xon); row.dataset.room = x.entity;
+      const sw = jamSwitch({on: xon || self, big: true, accent: "var(--cor)", offline: xoff && !self, disabled: !ok,
+        label: self ? `${name}: this room always plays this music` : `${name} plays this music`,
+        onToggle: () => { if (!xon) call("join", {entity_id: target, group_members: [x.entity]});
+          else if (x.entity === target) keepHere(x.entity);
+          else call("unjoin", {entity_id: x.entity}); }});
+      sw.dataset.key = "room:" + x.entity;
+      if (self) { sw.disabled = true; sw.dataset.lock = ""; }
+      const t = ce("span", "kmsub");
+      t.append(ce("span", "nm", name), ce("span", "wd", xoff ? OFFLINE : self ? "This room" : xon ? "Playing this music" : xplay && what ? what : "Off"));
+      row.append(sw, t);
+      if (!self && ok) { row.dataset.tap = ""; row.addEventListener("click", () => sw.click()); } // the whole row is the switch's
+      if ((xon || self) && !xoff) { // its own small volume
+        const v = volOf(x.entity), cv = ce("div", "kmcv");
+        const st = d => () => call("volume_set", {entity_id: x.entity, volume_level: clamp(v + d) / 100});
         cv.append(key("", "minus", st(-5), {cls: "kmcs", aria: `${name} quieter`, key: "vol-down:" + x.entity}), ce("span", "kmcn num", String(v)),
           key("", "plus", st(5), {cls: "kmcs", aria: `${name} louder`, key: "vol-up:" + x.entity}));
-        chip.append(cv);
-      } else if (!on && xplay && what && ok && rooms.some(r => r.entity === x.entity)) // the other way round, quietly
-        chip.append(key("Listen", "", () => call("join", {entity_id: x.entity, group_members: [here.entity]}), {cls: "kmonk kmcl", key: "listen:" + x.entity, aria: `${here.name} listens with the ${name}: ${what}`}));
-      row.append(chip);
+        row.append(cv);
+      }
+      list.append(row);
+      if (!self && !xon && xplay && what && ok && roomIds.has(x.entity)) // the other way round, in words
+        list.append(key(`Play the ${name}'s music here instead`, "", () => call("join", {entity_id: x.entity, group_members: [here.entity]}),
+          {cls: "kmins", key: "instead:" + x.entity, aria: `Play the ${name}'s music here instead: ${what}`}));
     }
-    J.append(row);
-    box.append(L, I, J);
+    J.append(list);
+    box.append(I, J);
     root.append(box);
   }
   /* The kiosk home (jam-kiosk `music`), quiet: top left, the first other room that plays or is paused, in the door
@@ -2529,52 +2556,64 @@ div.c-rd{cursor:default}
 .c-gr.c-sm{width:72px;height:72px;padding:12px;gap:6px}.c-gr.c-sm i{width:8px;height:8px}
 /* the Music sheet with rooms: one full-screen now-playing card (cover + Library | what plays, transport, volume; Speakers) */
 .c-kmp3{height:100%}
-.c-kmp{height:100%;box-sizing:border-box;padding:24px;display:grid;grid-template-columns:300px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;column-gap:30px;row-gap:18px}
-.c-kmpa{display:grid;gap:14px;align-content:start;min-width:0}
-.c-kart.c-kmpcov,.c-gr.c-kmpcov{width:300px;height:300px;border-radius:18px}
-.c-gr.c-kmpcov{padding:44px;gap:20px}.c-gr.c-kmpcov i{width:22px;height:22px}
-.c-kmpa .c-k.c-klib{min-height:76px;padding:10px 20px}
-.c-kmpa .c-k.c-klib.c-or .c-wd{color:inherit;opacity:.8}
-.c-kmpi{display:flex;flex-direction:column;gap:12px;min-width:0}
+.c-kmp{height:100%;box-sizing:border-box;padding:24px;display:grid;grid-template-columns:minmax(0,1fr) 420px;column-gap:28px}
+.c-kmpi{display:flex;flex-direction:column;gap:14px;min-width:0}
+.c-kmhd{display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px;align-items:center}
+.c-kart.c-kmpcov,.c-gr.c-kmpcov{width:200px;height:200px;border-radius:16px}
+.c-gr.c-kmpcov{padding:30px;gap:14px}.c-gr.c-kmpcov i{width:16px;height:16px}
+.c-kmht{display:flex;flex-direction:column;gap:8px;min-width:0}
 .c-kmpi > .c-lab{font-size:18px;letter-spacing:.12em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c-kmpi > .c-mtitle{font:500 54px/1.06 var(--body);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:-4px}
-.c-kmpi > .c-msub{font:400 22px/1.2 var(--body);color:var(--cdim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-kmht > .c-mtitle{font:500 46px/1.06 var(--body);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.c-kmht > .c-msub{font:400 22px/1.2 var(--body);color:var(--cdim);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .c-kmpt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;font:500 18px var(--cmono);color:var(--cdim);margin-top:auto}
 .c-kmpt .c-prog{height:6px;border-radius:3px}
 .c-kmpidle .c-kmpk{margin-top:auto}
 .c-kmpk{gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr)}
-.c-kmpk .c-k{min-height:76px;font-size:22px;border-radius:16px}.c-kmpk .c-k .c-ic{width:24px;height:24px}
+.c-kmpk .c-k{min-height:72px;font-size:22px;border-radius:16px}.c-kmpk .c-k .c-ic{width:24px;height:24px}
 .c-kmpv{display:flex;gap:10px;align-items:center}
 .c-kmpv > .c-hf{flex:1;min-width:0}
-.c-kmpv .c-k{width:64px;min-height:60px;flex:none;padding:0;border-radius:14px}.c-kmpv .c-k .c-ic{width:22px;height:22px}
+.c-kmpv .c-k{width:60px;min-height:58px;flex:none;padding:0;border-radius:14px}.c-kmpv .c-k .c-ic{width:22px;height:22px}
 .c-kmpv .c-k[aria-pressed=true]{color:var(--cor)}
 .c-kmpv .c-hf .c-cp b{font-size:18px}
-.c-kmj{grid-column:1 / -1;display:grid;gap:10px;border-top:1px solid var(--chair);padding-top:16px}
+.c-kmvb{display:grid;gap:6px}
+.c-kmvb > .c-lab{font-size:18px;letter-spacing:.12em}
+.c-kmpi .c-k.c-klib{min-height:64px;padding:8px 20px;gap:16px}.c-kmpi .c-k.c-klib > .c-ic{width:28px;height:28px}
+.c-kmpi .c-klib .c-kmsub{display:flex;align-items:baseline;gap:14px}.c-kmpi .c-klib .c-kmsub .c-nm{font-size:24px}
+.c-kmpi .c-k.c-klib.c-or .c-wd{color:inherit;opacity:.8}
+/* Speakers (music4): a list of real switches, one row per speaker; the row toggles; an on row has its own - n + */
+.c-kmj{display:flex;flex-direction:column;gap:4px;min-width:0;border-left:1px solid var(--chair);padding-left:28px}
 .c-kmj > .c-lab{font-size:18px;letter-spacing:.12em}
-.c-kmcr{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}
-.c-kmc{display:flex;align-items:center;gap:6px;min-height:80px;padding:0 10px 0 0;border:1px solid var(--cln);border-radius:16px;background:var(--ckey);min-width:0}
-.c-kmc[data-on=true]{border-color:var(--cink);box-shadow:inset 0 0 0 1px var(--cink)}
-.c-kmct{appearance:none;border:0;background:none;color:inherit;font:inherit;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 0 10px 14px;flex:1;min-width:0;align-self:stretch;text-align:left;border-radius:16px}
-.c-kmct[aria-disabled=true]{cursor:default}.c-kmct:disabled{opacity:.5;cursor:default}
-.c-kmct .c-ind.c-led{width:16px;height:16px;flex:none}.c-kmct .c-ind.c-led::after{inset:2px}
-.c-kmct .c-kmsub .c-nm{font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-kmst{font:500 22px/1.25 var(--body);color:var(--cink);margin-bottom:10px}
+.c-kmsl{display:flex;flex-direction:column}
+.c-kmsr{display:flex;align-items:center;gap:16px;min-height:76px;border-top:1px solid var(--chair);min-width:0}
+.c-kmsr[data-tap]{cursor:pointer}
+.c-kmsr .c-kmsub{flex:1;gap:3px}
+.c-kmsr .c-kmsub .c-nm{font:500 22px/1.15 var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-kmsr .c-kmsub .c-wd{font-size:18px}
+.jsw[data-lock]:disabled{background:var(--jam-switch-off,var(--slab2));box-shadow:none;opacity:.45}
+.jsw[data-lock]:disabled .rv{display:block}.jsw[data-lock]:disabled .th{background:var(--jam-switch-thumb,var(--fg))}
 .c-kmcv{display:flex;align-items:center;gap:2px;flex:none}
-.c-kmc .c-kmcv .c-kmcn{font:500 18px/1 var(--cmono);min-width:34px;text-align:center}
+.c-kmsr .c-kmcv .c-kmcn{font:500 18px/1 var(--cmono);min-width:34px;text-align:center}
 .c-k.c-kmcs{width:38px;min-height:48px;padding:0;background:none;border-color:transparent;box-shadow:none;flex:none}.c-k.c-kmcs .c-ic{width:18px;height:18px}
 .c-k.c-kmcs:active{background:var(--cpl)}
-.c-k.c-kmonk.c-kmcl{min-height:48px;padding:4px 10px;font-size:18px;color:var(--cink);text-decoration:underline;text-underline-offset:4px}
+.c-k.c-kmins{justify-content:flex-start;text-align:left;min-height:52px;margin:0 0 8px;padding:8px 16px;font:500 18px/1.2 var(--body);background:none;box-shadow:none;border-radius:12px;white-space:normal}
+.c-k.c-kmins:active{background:var(--ckey)}
 @media (max-height:640px){ /* the Echo Show (961x601) */
-  .c-kmp{padding:18px;grid-template-columns:220px minmax(0,1fr);column-gap:22px;row-gap:12px}
-  .c-kart.c-kmpcov,.c-gr.c-kmpcov{width:220px;height:220px;border-radius:14px}
-  .c-gr.c-kmpcov{padding:30px;gap:14px}.c-gr.c-kmpcov i{width:16px;height:16px}
-  .c-kmpa{gap:10px}.c-kmpa .c-k.c-klib{min-height:64px;padding:8px 14px;gap:12px}.c-kmpa .c-k.c-klib > .c-ic{width:24px;height:24px}
-  .c-kmpa .c-kmsub .c-nm{font-size:22px}
-  .c-kmpi{gap:8px}.c-kmpi > .c-mtitle{font-size:34px;-webkit-line-clamp:1}.c-kmpi > .c-msub{font-size:20px}
-  .c-kmpk .c-k{min-height:60px}
-  .c-kmpv .c-k{width:56px;min-height:54px}
-  .c-kmj{padding-top:10px;gap:8px}
-  .c-kmc{min-height:66px;padding-right:6px}.c-kmct{padding:6px 0 6px 12px;gap:10px}.c-kmct .c-kmsub .c-nm{font-size:20px}
-  .c-k.c-kmcs{width:36px;min-height:44px}.c-kmc .c-kmcv .c-kmcn{min-width:30px}
+  .c-kmp{padding:18px;grid-template-columns:minmax(0,1fr) 384px;column-gap:22px}
+  .c-kart.c-kmpcov,.c-gr.c-kmpcov{width:144px;height:144px;border-radius:12px}
+  .c-gr.c-kmpcov{padding:20px;gap:10px}.c-gr.c-kmpcov i{width:12px;height:12px}
+  .c-kmhd{gap:18px}
+  .c-kmpi{gap:10px}.c-kmht{gap:4px}.c-kmht > .c-mtitle{font-size:32px}.c-kmht > .c-msub{font-size:20px}
+  .c-kmpk .c-k{min-height:58px}
+  .c-kmpv .c-k{width:54px;min-height:52px}
+  .c-kmvb{gap:4px}
+  .c-kmpi .c-k.c-klib{min-height:56px;padding:6px 14px;gap:12px}.c-kmpi .c-k.c-klib > .c-ic{width:24px;height:24px}.c-kmpi .c-klib .c-kmsub .c-nm{font-size:22px}
+  .c-kmj{padding-left:22px}
+  .c-kmst{font-size:20px;margin-bottom:6px}
+  .c-kmsr{min-height:62px;gap:12px}
+  .c-kmsr .c-kmsub .c-nm{font-size:20px}
+  .c-k.c-kmcs{width:36px;min-height:44px}.c-kmsr .c-kmcv .c-kmcn{min-width:30px}
+  .c-k.c-kmins{min-height:48px;padding:6px 14px;margin-bottom:4px}
 }
 .c-k.c-klib{justify-content:flex-start;gap:18px;padding:12px 22px;min-height:88px;text-align:left;border-radius:16px}
 .c-k.c-klib > .c-ic{width:32px;height:32px;stroke-width:1.6}
