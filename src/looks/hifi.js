@@ -126,6 +126,15 @@
     try { return d.toLocaleDateString((h && h.language) || undefined, {month: "short", day: "numeric"}); } catch (e) { return d.toDateString(); }
   }
   const dead = s => !s || UNAVAILABLE.has(s.state);
+  /* A media player's phase (kiosk-music, live on Music Assistant 2.10, 2026-11-18): "playing" (playing / buffering),
+     "paused" (paused, or idle with a title: MA reports a paused player as idle and keeps its track, position and cover;
+     media_play resumes it) or "off" (unavailable / off / standby / idle with nothing loaded, e.g. after media_stop). */
+  function mediaPhase(s) {
+    if (dead(s)) return "off";
+    if (s.state === "playing" || s.state === "buffering") return "playing";
+    const t = (s.attributes || {}).media_title;
+    return s.state === "paused" || (s.state === "idle" && t != null && String(t).trim() !== "") ? "paused" : "off";
+  }
   /* Night for the door rule (round 5, conflict 12): sun.sun below the horizon, else 19:00-07:00. */
   function dark(h) {
     const sun = stateObj(h, "sun.sun");
@@ -1311,7 +1320,7 @@
   /* ---------- jam-speaker: name row, grille face + title, transport, volume fader; speaker pop-up ---------- */
   function spkState(card) {
     const c = card._config, h = card._hass, s = stateObj(h, c.entity), a = (s && s.attributes) || {};
-    const off = dead(s), playing = !off && s.state === "playing", active = !off && ["playing", "paused", "buffering"].includes(s.state);
+    const off = dead(s), ph = mediaPhase(s), playing = ph === "playing", active = ph !== "off";
     return {s, a, off, playing, active, title: a.media_title || "", by: a.media_artist || ""};
   }
   function spkName(card) { const c = card._config; return c.name || friendly(card._hass, c.entity); }
@@ -1496,7 +1505,7 @@
     const lead = muLeader(h, here.entity), ls = lead && stateObj(h, lead), gm = (ls && ls.attributes.group_members) || [];
     const grouped = !!lead && gm.length > 1, target = grouped ? lead : here.entity;
     const s = grouped ? ls : p.s, a = (s && s.attributes) || {}, off = dead(s);
-    const playing = !off && s.state === "playing", active = !off && ["playing", "paused", "buffering"].includes(s.state);
+    const ph = mediaPhase(s), playing = ph === "playing", active = ph !== "off"; // paused = paused, or MA's idle with its track
     const idle = !active && !playing;
     const call = (svc, data) => jamCall(card, card._hass, "media_player", svc, data);
     const box = ce("div", "cw kmp" + (idle ? " kmpidle" : ""));
@@ -1535,7 +1544,7 @@
     // band 2, right: transport
     const k3 = ce("div", "k3 kmpk"), on = svc => () => call(svc, {entity_id: target});
     k3.append(key("", "prev", on("media_previous_track"), {cls: "big", aria: "Previous track", key: "prev", disabled: off || idle}),
-      key(playing ? "Pause" : "Play", playing ? "pause" : "play", on("media_play_pause"), {cls: "big" + (playing ? " or" : ""), key: "play_pause", disabled: off || (idle && !a.media_title)}),
+      key(playing ? "Pause" : "Play", playing ? "pause" : "play", on(playing ? "media_pause" : "media_play"), {cls: "big" + (playing ? " or" : ""), key: "play_pause", disabled: off || (idle && !a.media_title)}),
       key("", "next", on("media_next_track"), {cls: "big", aria: "Next track", key: "next", disabled: off || idle}));
     box.append(k3);
     // band 3: the big volume (this room only), across the card
@@ -1596,7 +1605,8 @@
             track and its position to A)
          3. media_player.join {entity_id: A, group_members: [the other zones that were on with A]} (only if any)
          4. media_player.media_stop {entity_id: B} (B is quiet even if MA left it playing)
-       - Play / Pause: media_player.media_play_pause {entity_id: L}
+       - Play / Pause: media_player.media_play / media_pause {entity_id: L} (PLAYING / PAUSED / OFF from mediaPhase: MA's
+         paused player is idle with its track kept)
        - volume: media_player.volume_set {entity_id: A, volume_level} (- / + by 5, the fader) */
   function muSpeakers(card, rooms) {
     if (card._kmSpk && card._kmSpk.api.isOpen()) return card._kmSpk.api;
@@ -1615,7 +1625,7 @@
     };
     const column = (h, z, zones) => {
       const zs = stateObj(h, z.entity), off = dead(zs), t = muTie(h, z.entity), ms = t.s, ma = (ms && ms.attributes) || {};
-      const act = !off && !dead(ms) && ["playing", "paused", "buffering"].includes(ms.state), playing = act && ms.state !== "paused";
+      const ph = off ? "off" : mediaPhase(ms), act = ph !== "off", playing = ph === "playing"; // MA's paused player is idle with its track
       const col = ce("section", "cw kmz"); col.dataset.zone = z.entity; col.dataset.together = String(t.with.length > 0); col.setAttribute("aria-label", z.name);
       col.dataset.st = off ? "offline" : playing ? "play" : act ? "pause" : "off";
       const tag = ce("span", "kmzt", t.with.length ? `Together with ${t.with.map(id => muZoneName(card, rooms, id)).join(" + ")}` : "On its own");
@@ -1625,7 +1635,7 @@
       mt.append(ce("span", "nm", act && ma.media_title || "Nothing playing"), ce("span", "wd", act ? ma.media_artist || "" : ""));
       m.append(muArt(h, act ? muPic(ms) : null, playing, "sm"), mt);
       col.append(m);
-      col.append(key(playing ? "Pause" : "Play", playing ? "pause" : "play", () => mp("media_play_pause", {entity_id: t.L}),
+      col.append(key(playing ? "Pause" : "Play", playing ? "pause" : "play", () => mp(playing ? "media_pause" : "media_play", {entity_id: t.L}),
         {cls: "kmzk", key: "pp:" + z.entity, aria: `${playing ? "Pause" : "Play"} the ${z.name}`, disabled: off || dead(ms)})); // idle: Play starts its last queue
       const v = Math.round((Number(zs && zs.attributes.volume_level) || 0) * 100), vr = ce("div", "kmzv");
       const stp = d => () => mp("volume_set", {entity_id: z.entity, volume_level: Math.max(0, Math.min(100, v + d)) / 100});
@@ -1662,13 +1672,13 @@
     return api;
   }
   /* The kiosk home (jam-kiosk `music`), quiet: top left, the first other room that plays or is paused, in the door
-     indicator's weight (cover or a dot, "KITCHEN · PLAYING", title · artist, a text Pause/Play key); nothing while it is idle
-     or off. Under the clock: Library and (while something plays) Pause all, as text keys. */
+     indicator's weight (cover or a dot, "KITCHEN · PLAYING", title · artist, a text Pause/Play key); nothing while it is off
+     (mediaPhase: idle without a track, off, offline). Under the clock: Library and (while something plays) Pause all, as text keys. */
   function muTop(card, m) {
     const h = card._hass, here = {entity: m.entity, name: m.name || friendly(h, m.entity)};
-    const room = muRooms(m.rooms, m.entity).find(r => { const s = stateObj(h, r.entity); return s && !dead(s) && ["playing", "paused", "buffering"].includes(s.state); });
+    const room = muRooms(m.rooms, m.entity).find(r => mediaPhase(stateObj(h, r.entity)) !== "off");
     if (!room) return null;
-    const s = stateObj(h, room.entity), a = s.attributes || {}, playing = s.state !== "paused", rel = muRel(h, here.entity, room.entity), name = muName(h, room);
+    const s = stateObj(h, room.entity), a = s.attributes || {}, playing = mediaPhase(s) === "playing", rel = muRel(h, here.entity, room.entity), name = muName(h, room);
     const word = rel === "with" ? "Playing here too" : rel === "leads" ? `With the ${here.name}` : playing ? "Playing" : "Paused";
     const box = ce("div", "kmon"); box.dataset.room = room.entity; box.dataset.st = playing ? "on" : "off";
     const bk = (card._config.dock || []).find(b => b && b.state && b.state.entity === m.entity && Array.isArray(b.cards));
@@ -1678,7 +1688,7 @@
     t.append(pic ? muArt(h, pic, playing, "xs") : ind("led", playing, "var(--cor)"), tx);
     t.setAttribute("aria-label", `${name} music, ${word}${a.media_title ? ": " + a.media_title : ""}`);
     t.addEventListener("click", e => { e.stopPropagation(); if (bk) cmKioskTap(card, bk); });
-    box.append(t, key(playing ? "Pause" : "Play", playing ? "pause" : "play", () => jamCall(card, card._hass, "media_player", "media_play_pause", {entity_id: room.entity}),
+    box.append(t, key(playing ? "Pause" : "Play", playing ? "pause" : "play", () => jamCall(card, card._hass, "media_player", playing ? "media_pause" : "media_play", {entity_id: room.entity}),
       {cls: "kmonk", key: "room-pp:" + room.entity, aria: `${playing ? "Pause" : "Play"} the ${name}`}));
     return box;
   }
@@ -2011,8 +2021,8 @@
     if (!s) return card._stateText(st);
     if (dead(s)) return OFFLINE;
     if (s.state === "off" || s.state === "standby") return "Off";
-    const tv = dockTv(card, bk), p = tv ? tv.ps : s;
-    if (["playing", "paused"].includes(p.state) && p.attributes.media_title) return (tv ? (p.state === "paused" ? "Paused · " : "") : p.state === "playing" ? "Playing · " : "Paused · ") + p.attributes.media_title;
+    const tv = dockTv(card, bk), p = tv ? tv.ps : s, ph = tv ? null : mediaPhase(p); // a speaker: MA's paused player is idle with its track
+    if ((tv ? ["playing", "paused"].includes(p.state) : ph !== "off") && p.attributes.media_title) return (tv ? (p.state === "paused" ? "Paused · " : "") : ph === "playing" ? "Playing · " : "Paused · ") + p.attributes.media_title;
     if (tv) { // the TV is on: Playing / Paused / On and the source on screen (else the app), never "Idle" (1.1.0)
       const a = tv.o._activeSource(), app = (a && a.name) || tv.o._app(p.attributes || {}) || appLabel(h, st.app_entity || tv.o._config.current_app_entity);
       return (["playing", "paused", "buffering"].includes(p.state) ? (p.state === "paused" ? "Paused" : "Playing") : "On") + (app ? " · " + app : "");

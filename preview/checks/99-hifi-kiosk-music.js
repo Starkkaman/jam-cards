@@ -3,7 +3,9 @@
 // jam-kiosk with a Music block holding a size: kiosk jam-speaker with `rooms` (as the live dashboards), on fresh preview
 // pages at the iPad (1024x768) and the Echo Show (961x601), night, with its own km_* players (Living room = this room,
 // Kitchen = the other room, Phoster). Asserts, per state (separate / together = the Living room's music in both rooms /
-// together-other = the Kitchen's music in both / three = the Kitchen's music everywhere / idle):
+// together-other = the Kitchen's music in both / three = the Kitchen's music everywhere / idle / paused = kiosk-music
+// 2026-11-18, live on MA 2.10: a paused MA player reports "idle" and keeps its track, so the Living room + Kitchen idle
+// with Saturn = PAUSED + Play (media_play), Phoster idle without a title = OFF / "Nothing playing"):
 //   - Music sheet (music6: one grid, three bands): no Speakers chip row or switch rows; Library and Speakers side by side,
 //     the Speakers key reading "This room" / "+ Kitchen" / "+ Kitchen, Phoster" (or "+ 2 more" where that does not fit),
 //     never clipped; the room line "Living room + Kitchen · Playing"; the big volume + = media_player.volume_set on this
@@ -12,7 +14,7 @@
 //   - Speakers sheet (the Speakers key): columns this room / Kitchen / Phoster, each name, PLAYING / PAUSED / OFF, the music
 //     (the same in connected columns) or "Nothing playing", "Together with …" + data-together on connected columns only and
 //     "On its own" elsewhere (music6), one switch per other zone, symmetric (on in both columns), an idle zone's Play outlined
-//     and tappable (media_play_pause, its last queue), its volume dimmed; every row at the same height in every column
+//     and tappable (media_play, its last queue), its volume dimmed; every row at the same height in every column
 //     (music6); never the words lead / leader
 //     / group / sync / joined (text and aria-labels); fits (no element outside its column, no scroll), text >= 15px, every
 //     key / switch / fader >= 44px;
@@ -26,7 +28,7 @@ module.exports = async (page, check) => {
   const url = page.url().replace(/\?.*$/, ""), browser = page.context().browser();
   const LR = "media_player.km_living", KI = "media_player.km_kitchen", PH = "media_player.km_phoster";
   const j = x => JSON.stringify(x);
-  for (const [w, h] of [[1024, 768], [961, 601]]) for (const st of ["separate", "together", "together-other", "three", "idle"]) {
+  for (const [w, h] of [[1024, 768], [961, 601]]) for (const st of ["separate", "together", "together-other", "three", "idle", "paused"]) {
     const tag = `kiosk music6 ${st} ${w}`;
     const p = await browser.newPage({viewport: {width: w, height: h}});
     const errs = []; p.on("pageerror", e => errs.push(e.message));
@@ -46,6 +48,8 @@ module.exports = async (page, check) => {
         three: {[LR]: pl("playing", {...n.LR, group_members: [KI, LR, PH], ...lob}), [KI]: pl("playing", {...n.KI, group_members: [KI, LR, PH], ...lob}),
           [PH]: pl("playing", {...n.PH, group_members: [KI, LR, PH], ...lob})},
         idle: {[LR]: pl("idle", n.LR), [KI]: pl("idle", n.KI), [PH]: pl("idle", n.PH)},
+        paused: {[LR]: pl("idle", {...n.LR, group_members: [LR, KI], ...sat, entity_picture: "data:image/svg+xml," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><rect width='4' height='4' fill='#c49a3a'/></svg>"), app_id: "music_assistant", source: "Music Assistant Queue"}),
+          [KI]: pl("idle", {...n.KI, group_members: [LR, KI], ...sat, app_id: "music_assistant"}), [PH]: pl("idle", {...n.PH, media_title: null})},
       };
       const H = {...window.__hass, states: {...window.__hass.states, ...STATES[st]}};
       window.__hass = H;
@@ -73,6 +77,8 @@ module.exports = async (page, check) => {
         speakers: sk && [sk.querySelector(".c-nm").textContent, sk.querySelector(".c-wd").textContent], head: card.querySelector(".c-kmpi > .c-lab").textContent, grid: geo,
         out: outside(card, card), scroll: body.scrollHeight > body.clientHeight + 1, words: words(card)}};
       res.music.vol = await tap(card.querySelector("[data-key=vol-up]"));
+      { const b = card.querySelector("[data-key=play_pause]"); res.music.pp = [b.textContent, b.disabled, card.querySelector(".c-kmpi .c-mtitle").textContent, !!card.querySelector(".c-kmpcov img"), !!card.querySelector(".c-kmpt")];
+        if (st === "paused") res.music.ppCall = await tap(b); }
       // the Speakers sheet
       sk.click(); await wait(800);
       const hs2 = [...document.querySelectorAll(".jam-sheet-host")].pop(), b2 = hs2.shadowRoot.querySelector(".body"), grid = b2.querySelector(".c-kmzs");
@@ -80,7 +86,7 @@ module.exports = async (page, check) => {
       const title = hs2.shadowRoot.querySelector("h2").textContent;
       const read = () => [...grid.querySelectorAll(".c-kmz")].map(c => ({zone: c.dataset.zone, name: c.querySelector(".c-kmzn").textContent, word: c.querySelector(".c-kmzw").textContent,
         tag: c.querySelector(".c-kmzt").textContent, together: c.dataset.together, title: c.querySelector(".c-kmzx .c-nm").textContent,
-        pp: (b => [b.textContent, b.disabled])(c.querySelector("[data-key^='pp:']")), st: c.dataset.st,
+        pp: (b => [b.textContent, b.disabled])(c.querySelector("[data-key^='pp:']")), st: c.dataset.st, img: !!c.querySelector(".c-kmzm img"),
         quiet: (k => /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(k).backgroundColor))(c.querySelector("[data-key^='pp:']")),
         dim: Number(getComputedStyle(c.querySelector(".c-kmzv .c-hf .c-fl")).opacity) < 1,
         sw: [...c.querySelectorAll(".c-kmzr")].map(x => x.dataset.room + "=" + x.querySelector("[role=switch]").getAttribute("aria-checked"))}));
@@ -105,6 +111,7 @@ module.exports = async (page, check) => {
       if (st === "together") { C.lrKi = await tap(sw(LR, KI)); C.kiLr = await tap(sw(KI, LR)); C.kiPh = await tap(sw(KI, PH)); C.kiPp = await tap(grid.querySelector(`[data-key="pp:${KI}"]`)); }
       if (st === "together-other") { C.lrKi = await tap(sw(LR, KI)); C.kiLr = await tap(sw(KI, LR)); }
       if (st === "three") { C.lrKi = await tap(sw(LR, KI)); C.phLr = await tap(sw(PH, LR)); }
+      if (st === "paused") { C.lrPp = await tap(grid.querySelector(`[data-key="pp:${LR}"]`)); C.kiPp = await tap(grid.querySelector(`[data-key="pp:${KI}"]`)); }
       if (st === "idle") {
         C.lrKi = await tap(sw(LR, KI));
         C.lrPp = await tap(grid.querySelector(`[data-key="pp:${LR}"]`));
@@ -123,9 +130,9 @@ module.exports = async (page, check) => {
     if (m.missing) { check(false, `${tag}: the ${m.missing} sheet not found`); await p.close(); continue; }
     const bad = /\b(lead|leader|leads|joined|group|grouped|sync)\b/i;
     // Music sheet
-    const withW = {separate: "This room", idle: "This room", together: "+ Kitchen", "together-other": "+ Kitchen", three: "+ Kitchen, Phoster"}[st];
+    const withW = {separate: "This room", idle: "This room", paused: "+ Kitchen", together: "+ Kitchen", "together-other": "+ Kitchen", three: "+ Kitchen, Phoster"}[st];
     const withOk = x => x === withW || (st === "three" && x === "+ 2 more");
-    const headW = {separate: "Living room · Playing", idle: "Living room · Idle", together: "Living room + Kitchen · Playing", "together-other": "Living room + Kitchen · Playing",
+    const headW = {separate: "Living room · Playing", idle: "Living room · Idle", paused: "Living room + Kitchen · Paused", together: "Living room + Kitchen · Playing", "together-other": "Living room + Kitchen · Playing",
       three: "Living room + Kitchen + Phoster · Playing"}[st];
     check(!m.music.rows && j(m.music.keys) === j(["library", "speakers"]) && m.music.speakers && m.music.speakers[0] === "Speakers" && withOk(m.music.speakers[1]),
       `${tag}: Music sheet: no chip / switch rows, Library then Speakers "${withW}" ${j(m.music.speakers)}`);
@@ -165,7 +172,7 @@ module.exports = async (page, check) => {
         check(j(m.calls.lrKi) === j([["media_player.unjoin", {entity_id: KI}]]), `${tag}: Living room column, Kitchen off = unjoin the Kitchen ${j(m.calls.lrKi)}`);
         check(j(m.calls.kiLr) === j(keep(KI, LR)), `${tag}: Kitchen column, Living room off = the music stays in the Kitchen (unjoin, transfer_queue, stop) ${j(m.calls.kiLr)}`);
         check(j(m.calls.kiPh) === j([["media_player.join", {entity_id: LR, group_members: [PH]}]]), `${tag}: Kitchen column, Phoster on = join on the music's player ${j(m.calls.kiPh)}`);
-        check(j(m.calls.kiPp) === j([["media_player.media_play_pause", {entity_id: LR}]]), `${tag}: Kitchen column Pause = the music's player ${j(m.calls.kiPp)}`);
+        check(j(m.calls.kiPp) === j([["media_player.media_pause", {entity_id: LR}]]), `${tag}: Kitchen column Pause = the music's player ${j(m.calls.kiPp)}`);
       } else {
         check(j(m.calls.lrKi) === j(keep(LR, KI)), `${tag}: Living room column, Kitchen off = the music stays here (unjoin, transfer_queue, stop) ${j(m.calls.lrKi)}`);
         check(j(m.calls.kiLr) === j([["media_player.unjoin", {entity_id: LR}]]), `${tag}: Kitchen column, Living room off = unjoin the Living room ${j(m.calls.kiLr)}`);
@@ -181,11 +188,24 @@ module.exports = async (page, check) => {
     }
     if (st === "idle") {
       check(s.cols.every(c => c.word === "Off" && c.title === "Nothing playing" && c.together === "false" && c.pp[1] === false), `${tag}: nothing playing anywhere, Play tappable ${j(s.cols)}`);
-      check(j(m.calls.lrPp) === j([["media_player.media_play_pause", {entity_id: LR}]]), `${tag}: an idle zone's Play = media_play_pause on it (its last queue) ${j(m.calls.lrPp)}`);
+      check(j(m.calls.lrPp) === j([["media_player.media_play", {entity_id: LR}]]), `${tag}: an idle zone's Play = media_play on it (its last queue) ${j(m.calls.lrPp)}`);
       check(j(m.calls.lrKi) === j([["media_player.join", {entity_id: LR, group_members: [KI]}]]), `${tag}: Kitchen on while idle = join on the Living room ${j(m.calls.lrKi)}`);
       const A = id => m.after.find(c => c.zone === id) || {};
       check(A(LR).together === "true" && A(KI).sw.includes(LR + "=true") && A(KI).title === "Saturn", `${tag}: the open sheet redraws on a state change ${j(m.after)}`);
     }
+    if (st === "paused") {
+      check(j(m.music.pp) === j(["Play", false, "Saturn", true, true]), `${tag}: Music sheet: idle with a title = Play (enabled), its title, cover and position ${j(m.music.pp)}`);
+      check(j(m.music.ppCall) === j([["media_player.media_play", {entity_id: LR}]]), `${tag}: Music sheet Play = media_play on the music's player ${j(m.music.ppCall)}`);
+      check(Z(LR).word === "Paused" && Z(KI).word === "Paused" && Z(LR).st === "pause" && Z(KI).st === "pause" && Z(LR).title === "Saturn" && Z(KI).title === "Saturn"
+        && j(Z(LR).pp) === j(["Play", false]) && j(Z(KI).pp) === j(["Play", false]) && !Z(LR).quiet && Z(LR).img && Z(LR).tag === "Together with Kitchen" && Z(KI).tag === "Together with Living room",
+        `${tag}: idle + title = PAUSED, its music, Play, still together ${j(s.cols)}`);
+      check(Z(PH).word === "Off" && Z(PH).st === "off" && Z(PH).title === "Nothing playing" && Z(PH).tag === "On its own" && j(Z(PH).pp) === j(["Play", false]),
+        `${tag}: idle without a title = OFF, Nothing playing ${j(Z(PH))}`);
+      check(j(m.calls.lrPp) === j([["media_player.media_play", {entity_id: LR}]]) && j(m.calls.kiPp) === j([["media_player.media_play", {entity_id: LR}]]),
+        `${tag}: a paused zone's Play = media_play on the music's player ${j([m.calls.lrPp, m.calls.kiPp])}`);
+    }
+    if (st !== "paused" && st !== "idle") check(m.music.pp[0] === "Pause" && m.music.pp[2] !== "Nothing playing", `${tag}: Music sheet Pause while playing ${j(m.music.pp)}`);
+    if (st === "idle") check(m.music.pp[0] === "Play" && m.music.pp[1] === true && m.music.pp[2] === "Nothing playing", `${tag}: Music sheet idle without a title: Nothing playing, Play off ${j(m.music.pp)}`);
     check(m.back, `${tag}: Close leaves the Music sheet open`);
     check(!errs.length, `${tag}: no page errors ${errs.join(" | ")}`);
     await p.close();
