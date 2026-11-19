@@ -17,9 +17,10 @@
     default found in the entity registry; false = no Favourite key), config_entry_id? (MA config entry; default found),
     power_action? (Lovelace action for the power corner), poster_height? (px of art above the band, default 150, min 72),
     size? ("kiosk"), rooms?: [media_player id | {entity, name?}] (kiosk-music, 2026-11-18, size kiosk under Hi-Fi: the Music
-    sheet is one now-playing card with a Speakers list of real switches: this room (always on), the other room, a speaker
-    that is not a room; on = "plays the music shown"; an off room playing other music offers "Play the <room>'s music here
-    instead"; the service calls are listed at Hi-Fi's muPlayer (src/looks/hifi.js); a big Library key
+    sheet is one now-playing card (music5): big cover, a big Library key and under it a Speakers key ("Just this room" /
+    "With Kitchen") that opens the Speakers sheet: one column per zone (this room, the other room, a speaker that is not a
+    room), each with its music, Play / Pause, volume and "Play this in" switches for the other zones (on = that zone plays
+    this column's music); the service calls are listed at Hi-Fi's muSpeakers (src/looks/hifi.js); the Library key
     opens the full-screen kiosk library (search with an on-screen keyboard, playlists, albums, artists, radio, recent; tap =
     play here, ⋯ = here / another room / both rooms); speakers that are not rooms are not listed there), compact_idle?: true (audit 2026-11-03, opt-in: while the player is not playing / paused the card is
     one compact row — source dot + room, "Last played: …", a quiet Play key; tap = panel B — and the full poster card
