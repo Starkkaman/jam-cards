@@ -22,7 +22,7 @@
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
+  const CM_NAMES = new Set("kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -1456,13 +1456,36 @@
     if (s.state === "playing" && isFinite(at)) pos += (Date.now() - at) / 1000;
     return {pos: Math.min(dur, pos), dur};
   }
+  /* Fit a one-line text to its box: the first of `words` that does not overflow (measured once attached; one-shot rAF
+     retries while the card is not on the page yet, never a loop). */
+  function muFit(el, words) {
+    let i = 0, n = 0;
+    el.textContent = words[0];
+    const go = () => {
+      if (!el.isConnected || !el.clientWidth) { if (n++ < 8) requestAnimationFrame(go); return; }
+      while (i < words.length - 1 && el.scrollWidth > el.clientWidth + 1) el.textContent = words[++i];
+    };
+    go();
+  }
   /* The kiosk Music sheet with `rooms` (music5, Isaac 2026-11-18: "Let's go with the previous round and give the speaker
-     control its own popup under library. Split each zone into columns with switches to connect other zones."): one
-     full-screen now-playing card, music3's layout without its Speakers chip row. Left: the big cover, the Library key and
-     under it the Speakers key (same style: "Just this room" / "With Kitchen" / "With Kitchen + Phoster", the other speakers
-     that play this room's music), which opens the Speakers sheet (muSpeakers, the calls are listed there). Right: room(s) ·
-     state, the title, artist · album, the progress line, Prev / Play-Pause / Next, volume - fader + (this room only) with
-     Shuffle / Favourite (when the player has them).
+     control its own popup under library. Split each zone into columns with switches to connect other zones."; music6:
+     "make some of the lines line up a little better, I'm sure library and speakers could also be next to each other"):
+     one full-screen now-playing card on one grid, three bands, one gap value (--g) between every key, row and column:
+       band 1: the big cover | room(s) · state, the title, artist · album, the progress line (bar, then the times);
+       band 2: Library + Speakers side by side (each half the cover wide) | Prev / Play-Pause / Next;
+       band 3: the volume row (- fader + Shuffle / Favourite), across the whole card.
+     Alignment rules (music6):
+       - the cover's top = the state kicker's top (the kicker has line-height 1 and sits at the top of its cell);
+       - the cover's bottom = the progress line's bottom (the line sits at the bottom of band 1's right cell);
+       - Library / Speakers and the transport share band 2: same top, same height;
+       - the volume row spans both columns (the conflict rule: a Library / Speakers row level with the transport row and a
+         volume row flush with the left column's bottom cannot both hold in two columns, so the volume row is the bottom of
+         both columns: its left edge = the cover's left edge, its bottom = the card's padding edge, flush);
+       - the title, the artist, the progress bar and the times share one left edge (the bar runs from that edge; the times
+         sit under it);
+       - the cover is as large as the screen's height leaves (--cv, per kiosk), never wider than half the card.
+     The Speakers key's subtitle ("This room" / "+ Kitchen" / "+ Kitchen, Phoster": the other speakers that play this room's
+     music) and the Library's ("Search & browse") never wrap or clip: muFit falls back to "+ 2 more" / "Browse".
      When this room listens to another player's music (MA's group: that player is the group's leader), the card shows that
      music ("Living room + Kitchen" in the room line) and the transport acts on that player.
      Idle: the last track or "Nothing playing" with the Library key orange. */
@@ -1477,17 +1500,11 @@
     const idle = !active && !playing;
     const call = (svc, data) => jamCall(card, card._hass, "media_player", svc, data);
     const box = ce("div", "cw kmp" + (idle ? " kmpidle" : ""));
-    // left: cover, Library, Speakers
-    const L = ce("div", "kmpa");
-    L.append(muArt(h, muPic(s), playing, "kmpcov"));
-    L.append(muLibKey(() => kioskLibrary(card, {entity: here.entity, name: here.name, rooms, config_entry_id: c.config_entry_id}), idle ? "or" : "", "Search & browse"));
-    const others = grouped ? gm.filter(x => x !== here.entity) : [];
-    const with_ = others.length ? "With " + others.map(nameOf).join(" + ") : "Just this room";
-    const sk = key("", "spks", () => muSpeakers(card, rooms), {cls: "klib", key: "speakers", aria: `Speakers: ${with_}`});
-    const st = ce("span", "kmsub"); st.append(ce("span", "nm", "Speakers"), ce("span", "wd", with_)); sk.append(st);
-    L.append(sk);
-    // right: what plays, transport, volume
+    // band 1, left: the cover
+    box.append(muArt(h, muPic(s), playing, "kmpcov"));
+    // band 1, right: what plays
     const I = ce("div", "kmpi");
+    const others = grouped ? gm.filter(x => x !== here.entity) : [];
     const who = grouped ? [here.entity, ...others].map(nameOf).join(" + ") : here.name;
     const word = off ? OFFLINE : playing ? "Playing" : active ? "Paused" : a.media_title ? "Idle · last played" : "Idle";
     I.append(lab(`${who} · ${word}`), ce("span", "mtitle", a.media_title || (off ? OFFLINE : "Nothing playing")),
@@ -1496,19 +1513,32 @@
     if (pp && active) {
       const row = ce("div", "kmpt"), t0 = ce("span", "num", muClock(pp.pos)), bar = ce("div", "prog"), fill = ce("i"), t1 = ce("span", "num", muClock(pp.dur));
       fill.style.width = (pp.pos / pp.dur * 100).toFixed(1) + "%"; bar.append(fill); bar.setAttribute("aria-hidden", "true");
-      row.append(t0, bar, t1); I.append(row);
+      const tm = ce("div", "kmpb"); tm.append(t0, t1);
+      row.append(bar, tm); I.append(row);
       clearInterval(card._kmTick);
       if (playing) card._kmTick = setInterval(() => { // the line moves between state updates
         if (!row.isConnected) { clearInterval(card._kmTick); return; }
         const q = muPos(s); if (!q) return; t0.textContent = muClock(q.pos); fill.style.width = (q.pos / q.dur * 100).toFixed(1) + "%";
       }, 1000);
     }
+    box.append(I);
+    // band 2, left: Library + Speakers side by side
+    const L = ce("div", "kmpa kmpn");
+    const lib = muLibKey(() => kioskLibrary(card, {entity: here.entity, name: here.name, rooms, config_entry_id: c.config_entry_id}), idle ? "or" : "", "Search & browse");
+    const names = others.map(nameOf);
+    const subs = names.length ? ["+ " + names.join(", "), `+ ${names.length} more`] : ["This room"];
+    const aria = names.length ? `Speakers: playing here and in the ${names.join(" and the ")}` : "Speakers: this room only";
+    const sk = key("", "spks", () => muSpeakers(card, rooms), {cls: "klib", key: "speakers", aria});
+    const st = ce("span", "kmsub"), wd = ce("span", "wd"); st.append(ce("span", "nm", "Speakers"), wd); sk.append(st);
+    L.append(lib, sk);
+    box.append(L);
+    // band 2, right: transport
     const k3 = ce("div", "k3 kmpk"), on = svc => () => call(svc, {entity_id: target});
     k3.append(key("", "prev", on("media_previous_track"), {cls: "big", aria: "Previous track", key: "prev", disabled: off || idle}),
       key(playing ? "Pause" : "Play", playing ? "pause" : "play", on("media_play_pause"), {cls: "big" + (playing ? " or" : ""), key: "play_pause", disabled: off || (idle && !a.media_title)}),
       key("", "next", on("media_next_track"), {cls: "big", aria: "Next track", key: "next", disabled: off || idle}));
-    I.append(k3);
-    // the big volume: this room only
+    box.append(k3);
+    // band 3: the big volume (this room only), across the card
     const vrow = ce("div", "kmpv"), me = stateObj(h, here.entity), vol = Math.round((Number(me && me.attributes.volume_level) || 0) * 100);
     const step = d => () => call("volume_set", {entity_id: here.entity, volume_level: Math.max(0, Math.min(100, vol + d)) / 100});
     vrow.append(key("", "minus", step(-5), {cls: "big", aria: `${here.name} quieter`, key: "vol-down", disabled: dead(me)}), spkFader(card, p, "big"),
@@ -1522,9 +1552,10 @@
       const tk = typeof card._trackKey === "function" ? card._trackKey(s) : null, fon = !idle && !!tk && typeof JAM_MU !== "undefined" && JAM_MU.fav.get(tk) === true;
       vrow.append(key("", fon ? "heartOn" : "heart", () => card._favPress(), {cls: "big", aria: "Favourite", pressed: fon, key: "favorite", disabled: idle}));
     }
-    I.append(vrow);
-    box.append(L, I);
+    box.append(vrow);
     root.append(box);
+    muFit(wd, subs);
+    const lw = lib.querySelector(`.${C("wd")}`); if (lw) muFit(lw, ["Search & browse", "Browse"]);
   }
   /* The zones of the Speakers sheet, in order: this room, the other room(s) of `rooms`, then a speaker that is not a room
      (Phoster); three at most. */
@@ -1547,9 +1578,12 @@
   /* The Speakers sheet (music5), from the Music sheet's Speakers key: full screen like the Library, "Speakers" and Close
      (the Music sheet stays open under it, so Close goes back to Music; the Library has no Back key, so this has none).
      One column per zone, side by side: this room, the other room, Phoster. Each column, top to bottom: the zone's name,
-     PLAYING / PAUSED / OFF (Offline when it cannot be reached), "Together with <the other zones>" when it plays together, a
-     small cover + title · artist (or "Nothing playing"), Play / Pause, its own volume - fader +, a hairline, "PLAY THIS IN"
-     and one switch row per other zone: on = that zone plays this column's music. Switches are symmetric: when the Living
+     PLAYING / PAUSED / OFF (Offline when it cannot be reached), "Together with <the other zones>" when it plays together and
+     a quiet "On its own" otherwise (music6: the slot is never empty), a small cover + title · artist (or "Nothing playing"),
+     Play / Pause (music6: an idle zone's Play is a quiet outlined key, still tappable: it starts that zone's last queue; only
+     an offline zone's is disabled), its own volume - fader + (dimmed while the zone is OFF), a hairline, "PLAY THIS IN"
+     and one switch row per other zone. music6: every row has a fixed height, so the rows line up across the columns
+     (data-st = play / pause / off / offline on the column): on = that zone plays this column's music. Switches are symmetric: when the Living
      room and the Kitchen play together, the Kitchen's switch is on in the Living room's column and the Living room's in the
      Kitchen's, both columns show the same music and carry the same violet band. The UI never says lead / leader / group /
      sync / joined.
@@ -1583,7 +1617,8 @@
       const zs = stateObj(h, z.entity), off = dead(zs), t = muTie(h, z.entity), ms = t.s, ma = (ms && ms.attributes) || {};
       const act = !off && !dead(ms) && ["playing", "paused", "buffering"].includes(ms.state), playing = act && ms.state !== "paused";
       const col = ce("section", "cw kmz"); col.dataset.zone = z.entity; col.dataset.together = String(t.with.length > 0); col.setAttribute("aria-label", z.name);
-      const tag = ce("span", "kmzt", t.with.length ? `Together with ${t.with.map(id => muZoneName(card, rooms, id)).join(" + ")}` : "");
+      col.dataset.st = off ? "offline" : playing ? "play" : act ? "pause" : "off";
+      const tag = ce("span", "kmzt", t.with.length ? `Together with ${t.with.map(id => muZoneName(card, rooms, id)).join(" + ")}` : "On its own");
       const hd = ce("div", "kmzh"); hd.append(ce("span", "kmzn", z.name), lab(off ? OFFLINE : playing ? "Playing" : act ? "Paused" : "Off", "kmzw"), tag);
       col.append(hd);
       const m = ce("div", "kmzm"), mt = ce("span", "kmzx");
@@ -1591,7 +1626,7 @@
       m.append(muArt(h, act ? muPic(ms) : null, playing, "sm"), mt);
       col.append(m);
       col.append(key(playing ? "Pause" : "Play", playing ? "pause" : "play", () => mp("media_play_pause", {entity_id: t.L}),
-        {cls: "kmzk", key: "pp:" + z.entity, aria: `${playing ? "Pause" : "Play"} the ${z.name}`, disabled: off || !act}));
+        {cls: "kmzk", key: "pp:" + z.entity, aria: `${playing ? "Pause" : "Play"} the ${z.name}`, disabled: off || dead(ms)})); // idle: Play starts its last queue
       const v = Math.round((Number(zs && zs.attributes.volume_level) || 0) * 100), vr = ce("div", "kmzv");
       const stp = d => () => mp("volume_set", {entity_id: z.entity, volume_level: Math.max(0, Math.min(100, v + d)) / 100});
       vr.append(key("", "minus", stp(-5), {cls: "kmzs1", aria: `${z.name} quieter`, key: "vol-down:" + z.entity, disabled: off}), spkFader(card, null, "", z.entity),
@@ -2597,75 +2632,98 @@ div.c-rd{cursor:default}
 .c-kart img{display:block;width:100%;height:100%;object-fit:cover}
 .c-kart.c-sm{width:72px;height:72px;border-radius:10px}
 .c-gr.c-sm{width:72px;height:72px;padding:12px;gap:6px}.c-gr.c-sm i{width:8px;height:8px}
-/* the Music sheet with rooms (music5: music3's card without its chip row): cover + Library + Speakers | what plays, transport, volume */
+/* the Music sheet with rooms (music6): one grid, three bands (cover | what plays; Library + Speakers | transport; volume
+   across), one gap --g between every key, row and column; --kh = band 2's height, --vh = the volume row's, --cv = the cover
+   (as large as the screen's height leaves: 100vh - the sheet head - the card's paddings - bands 2 + 3 - two gaps - 4px of
+   slack for the sheet body's own offsets; align-content:end puts any slack above band 1, so the alignments hold) */
 .c-kmp3{height:100%}
-.c-kmp{height:100%;box-sizing:border-box;padding:24px;display:grid;grid-template-columns:390px minmax(0,1fr);column-gap:32px}
-.c-kmpa{display:grid;gap:14px;align-content:start;min-width:0}
-.c-kart.c-kmpcov,.c-gr.c-kmpcov{width:390px;height:390px;border-radius:18px}
-.c-gr.c-kmpcov{padding:56px;gap:26px}.c-gr.c-kmpcov i{width:28px;height:28px}
-.c-kmpa .c-k.c-klib{min-height:76px;padding:10px 20px}
-.c-kmpa .c-k.c-klib.c-or .c-wd{color:inherit;opacity:.8}
-.c-kmpi{display:flex;flex-direction:column;gap:12px;min-width:0}
-.c-kmpi > .c-lab{font-size:18px;letter-spacing:.12em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c-kmpi > .c-mtitle{font:500 54px/1.06 var(--body);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:-4px}
+.c-kmp{--g:18px;--kh:76px;--vh:64px;--cv:clamp(160px,calc(100vh - 357px),46vw);height:100%;box-sizing:border-box;padding:24px;display:grid;gap:var(--g);
+  grid-template-columns:var(--cv) minmax(0,1fr);grid-template-rows:auto var(--kh) var(--vh);grid-template-areas:"cov inf" "nav tra" "vol vol";align-content:end}
+.c-kart.c-kmpcov,.c-gr.c-kmpcov{grid-area:cov;width:var(--cv);height:var(--cv);border-radius:18px;box-sizing:border-box}
+.c-gr.c-kmpcov{padding:calc(var(--cv) * .14);gap:calc(var(--cv) * .065)}.c-gr.c-kmpcov i{width:calc(var(--cv) * .07);height:calc(var(--cv) * .07)}
+.c-kmpi{grid-area:inf;display:flex;flex-direction:column;gap:12px;min-width:0}
+.c-kmpi > .c-lab{font-size:18px;line-height:1;letter-spacing:.12em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-kmpi > .c-mtitle{font:500 54px/1.06 var(--body);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
 .c-kmpi > .c-msub{font:400 22px/1.2 var(--body);color:var(--cdim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c-kmpt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;font:500 18px var(--cmono);color:var(--cdim);margin-top:auto}
+.c-kmpt{display:grid;gap:10px;margin-top:auto}
 .c-kmpt .c-prog{height:6px;border-radius:3px}
-.c-kmpidle .c-kmpk{margin-top:auto}
-.c-kmpk{gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr)}
-.c-kmpk .c-k{min-height:76px;font-size:22px;border-radius:16px}.c-kmpk .c-k .c-ic{width:24px;height:24px}
-.c-kmpv{display:flex;gap:10px;align-items:center}
-.c-kmpv > .c-hf{flex:1;min-width:0}
-.c-kmpv .c-k{width:64px;min-height:60px;flex:none;padding:0;border-radius:14px}.c-kmpv .c-k .c-ic{width:22px;height:22px}
+.c-kmpb{display:flex;justify-content:space-between;font:500 18px/1 var(--cmono);color:var(--cdim)}
+.c-kmpa.c-kmpn{grid-area:nav;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--g);min-width:0}
+/* a half-width key: the glyph + the word on line 1, the one-line subtitle under both at the key's full inner width */
+.c-kmpn .c-k.c-klib{min-height:0;height:var(--kh);box-sizing:border-box;padding:0 18px;display:grid;grid-template-columns:auto minmax(0,1fr);
+  align-content:center;align-items:center;justify-items:start;column-gap:10px;row-gap:4px;border-radius:16px;min-width:0}
+.c-kmpn .c-k.c-klib > .c-ic{width:24px;height:24px}
+.c-kmpn .c-kmsub{display:contents}
+.c-kmpn .c-kmsub .c-nm{font-size:24px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.c-kmpn .c-kmsub .c-wd{grid-column:1 / -1;max-width:100%}
+.c-kmpn .c-k.c-klib.c-or .c-wd{color:inherit;opacity:.8}
+.c-k3.c-kmpk{grid-area:tra;gap:var(--g);grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr)}
+.c-kmpk .c-k{min-height:0;height:var(--kh);font-size:22px;border-radius:16px}.c-kmpk .c-k .c-ic{width:24px;height:24px}
+.c-kmpv{grid-area:vol;display:flex;gap:var(--g);align-items:stretch;min-width:0}
+.c-kmpv > .c-hf{flex:1;min-width:0;height:auto}
+.c-kmpv .c-k{width:76px;min-height:0;flex:none;padding:0;border-radius:14px}.c-kmpv .c-k .c-ic{width:22px;height:22px}
 .c-kmpv .c-k[aria-pressed=true]{color:var(--cor)}
 .c-kmpv .c-hf .c-cp b{font-size:18px}
 @media (max-height:640px){ /* the Echo Show (961x601) */
-  .c-kmp{padding:18px;grid-template-columns:280px minmax(0,1fr);column-gap:24px}
-  .c-kart.c-kmpcov,.c-gr.c-kmpcov{width:280px;height:280px;border-radius:14px}
-  .c-gr.c-kmpcov{padding:40px;gap:18px}.c-gr.c-kmpcov i{width:20px;height:20px}
-  .c-kmpa{gap:10px}.c-kmpa .c-k.c-klib{min-height:64px;padding:8px 14px;gap:12px}.c-kmpa .c-k.c-klib > .c-ic{width:24px;height:24px}
-  .c-kmpa .c-kmsub .c-nm{font-size:22px}
+  .c-kmp{--g:12px;--kh:58px;--vh:52px;--cv:clamp(160px,calc(100vh - 289px),46vw);padding:18px}
+  .c-kart.c-kmpcov,.c-gr.c-kmpcov{border-radius:14px}
+  .c-kmpn .c-k.c-klib{padding:0 10px;column-gap:8px;row-gap:2px}.c-kmpn .c-k.c-klib > .c-ic{width:20px;height:20px}
+  .c-kmpn .c-kmsub .c-nm{font-size:20px}
   .c-kmpi{gap:8px}.c-kmpi > .c-mtitle{font-size:34px;-webkit-line-clamp:1}.c-kmpi > .c-msub{font-size:20px}
-  .c-kmpk .c-k{min-height:60px}
-  .c-kmpv .c-k{width:56px;min-height:54px}
+  .c-kmpt{gap:8px}
+  .c-kmpv .c-k{width:60px}
 }
-/* the Speakers sheet (music5): one column per zone; zones that play together share a violet band and "Together with …" */
+@media (max-width:600px){ /* a phone window: one column */
+  .c-kmp{--cv:min(100%,320px);height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"cov" "inf" "nav" "tra" "vol"}
+  .c-kmpv{height:var(--vh)}
+}
+/* the Speakers sheet (music5): one column per zone; zones that play together share a violet band and "Together with …".
+   music6: one rhythm in every column: each row has a fixed height (name, state word, the Together slot, cover + title,
+   Play / Pause, volume, the hairline + PLAY THIS IN, the switch rows) and the five groups are spread evenly
+   (space-between), so every row lines up across the columns; the Together slot reads "On its own" (dim, a hollow dot)
+   when a zone is not together; an idle zone's Play is outlined (quiet, still tappable), an OFF zone's volume is dimmed */
 .pop.c-kmsk .body{overflow:hidden;display:block}
 .c-kmzs{height:100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:16px;color:var(--cink);font-family:var(--body)}
 .c-cw.c-kmz{display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-height:0;box-sizing:border-box;padding:22px 20px 14px;border-radius:18px}
+.c-kmz > *{flex:none}
 .c-kmzh{display:grid;gap:6px;min-width:0}
 .c-cw.c-kmz[data-together=true]{border-color:var(--violet);box-shadow:inset 0 6px 0 var(--violet)}
-.c-kmzn{font:500 30px/1.1 var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c-lab.c-kmzw{font-size:15px;letter-spacing:.14em}
-.c-kmzt{display:flex;align-items:center;gap:8px;min-height:24px;font:500 18px/1.2 var(--body);color:var(--cink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c-kmzt:not(:empty)::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--violet)}
-.c-kmzm{display:flex;align-items:center;gap:16px;min-width:0}
+.c-kmzn{font:500 30px/33px var(--body);height:33px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-lab.c-kmzw{font-size:15px;line-height:18px;height:18px;letter-spacing:.14em}
+.c-kmzt{display:flex;align-items:center;gap:8px;height:24px;font:500 18px/24px var(--body);color:var(--cdim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-kmzt::before{content:"";flex:none;box-sizing:border-box;width:10px;height:10px;border-radius:50%;border:1.5px solid var(--cdim)}
+.c-kmz[data-together=true] .c-kmzt{color:var(--cink)}
+.c-kmz[data-together=true] .c-kmzt::before{border:0;background:var(--violet)}
+.c-kmzm{display:flex;align-items:center;gap:16px;min-width:0;height:88px}
 .c-kmzm .c-kart.c-sm,.c-kmzm .c-gr.c-sm{width:88px;height:88px;border-radius:12px}.c-kmzm .c-gr.c-sm{padding:14px;gap:7px}.c-kmzm .c-gr.c-sm i{width:9px;height:9px}
 .c-kmzx{display:grid;gap:4px;min-width:0}
 .c-kmzx .c-nm{font:500 22px/1.2 var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .c-kmzx .c-wd{font:400 18px/1.2 var(--body);color:var(--cdim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .c-kmzx .c-wd:empty{display:none}
-.c-k.c-kmzk{min-height:68px;font-size:21px;border-radius:14px}.c-k.c-kmzk .c-ic{width:20px;height:20px}
-.c-kmzv{display:flex;align-items:center;gap:8px}
+.c-k.c-kmzk{min-height:0;height:68px;font-size:21px;border-radius:14px}.c-k.c-kmzk .c-ic{width:20px;height:20px}
+.c-kmz[data-st=off] .c-k.c-kmzk{background:transparent;border:1.5px solid var(--cln)}
+.c-kmzv{display:flex;align-items:center;gap:8px;height:56px}
 .c-kmzv > .c-hf{flex:1;min-width:0;height:56px}.c-kmzv .c-hf .c-cp b{font-size:16px}
+.c-kmz[data-st=off] .c-kmzv .c-hf .c-fl{opacity:.35}
+.c-kmz[data-st=off] .c-kmzv .c-hf .c-cp{border-color:var(--cdim)}
 .c-k.c-kmzs1{width:56px;min-height:56px;padding:0;flex:none;border-radius:12px}.c-k.c-kmzs1 .c-ic{width:20px;height:20px}
 .c-kmzl{display:flex;flex-direction:column;border-top:1px solid var(--chair);padding-top:14px}
-.c-kmzl > .c-lab{font-size:15px;letter-spacing:.14em;margin-bottom:4px}
-.c-kmzr{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;min-width:0}
+.c-kmzl > .c-lab{font-size:15px;line-height:18px;height:18px;letter-spacing:.14em;margin-bottom:4px}
+.c-kmzr{display:flex;align-items:center;justify-content:space-between;gap:12px;height:64px;min-width:0;box-sizing:border-box}
 .c-kmzr + .c-kmzr{border-top:1px solid var(--chair)}
 .c-kmzr[data-tap]{cursor:pointer}
 .c-kmzr > .c-nm{font:500 21px/1.2 var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 @media (max-height:640px){ /* the Echo Show */
   .c-kmzs{gap:12px}
   .c-cw.c-kmz{gap:9px;padding:16px 16px 8px;border-radius:16px}.c-kmzh{gap:4px}
-  .c-kmzn{font-size:24px}
-  .c-kmzt{font-size:16px;min-height:20px}
-  .c-kmzm{gap:12px}.c-kmzm .c-kart.c-sm,.c-kmzm .c-gr.c-sm{width:56px;height:56px}.c-kmzm .c-gr.c-sm{padding:9px;gap:4px}.c-kmzm .c-gr.c-sm i{width:6px;height:6px}
+  .c-kmzn{font-size:24px;line-height:28px;height:28px}
+  .c-kmzt{font-size:16px;line-height:20px;height:20px}
+  .c-kmzm{gap:12px;height:56px}.c-kmzm .c-kart.c-sm,.c-kmzm .c-gr.c-sm{width:56px;height:56px}.c-kmzm .c-gr.c-sm{padding:9px;gap:4px}.c-kmzm .c-gr.c-sm i{width:6px;height:6px}
   .c-kmzx .c-nm{font-size:19px}.c-kmzx .c-wd{font-size:16px}
-  .c-k.c-kmzk{min-height:52px;font-size:18px}
-  .c-k.c-kmzs1{width:48px;min-height:48px}.c-kmzv{gap:6px}.c-kmzv > .c-hf{height:48px}
+  .c-k.c-kmzk{height:52px;font-size:18px}
+  .c-k.c-kmzs1{width:48px;min-height:48px}.c-kmzv{gap:6px;height:48px}.c-kmzv > .c-hf{height:48px}
   .c-kmzl{padding-top:8px}
-  .c-kmzr{min-height:52px}.c-kmzr > .c-nm{font-size:19px}
+  .c-kmzr{height:52px}.c-kmzr > .c-nm{font-size:19px}
 }
 .c-k.c-klib{justify-content:flex-start;gap:18px;padding:12px 22px;min-height:88px;text-align:left;border-radius:16px}
 .c-k.c-klib > .c-ic{width:32px;height:32px;stroke-width:1.6}
