@@ -21,6 +21,12 @@ sheets never scroll.
    (the kiosks) switches with the sun whatever its own dark setting; whoever picks **Hi-Fi** in their profile keeps following
    their own device.
 
+**1.3.0: kiosk music.** The Hi-Fi kiosk Music key opens a full-screen now-playing sheet (big cover, Back / Play-Pause /
+Skip, this room's volume, shuffle) with Library and Speakers side by side. Library searches and browses Music Assistant;
+Speakers shows one column per zone (what it plays, Play / Pause, its own volume) with "Play this in" switches that join
+or split zones in either direction, keeping the music playing in the column you use. A Music Assistant player that is
+idle with a track loaded counts as paused.
+
 **1.2.0: the Jam Control cards.** Five new cards and graph upgrades for the reworked Jam Control dashboard:
 `jam-attention` (a row of count tiles that read "All clear" at zero and turn ochre / red past thresholds),
 `jam-switch-list` (compact rows: name left, switch right), `jam-whats-on` (rooms with a dot per light, offline in red,
