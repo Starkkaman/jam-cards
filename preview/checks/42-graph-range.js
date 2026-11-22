@@ -9,8 +9,21 @@
 //   - titles keep units in their case ("µg/m³" with the micro sign or the Greek mu);
 //   - height 145 / 120 / 80 hold, labels stay inside a 340px card, older configs keep their query key;
 //   - config errors render in the card.
+// The fixture lays the history on the window by wall-clock time, so the check runs on its own page with a fixed clock in
+// Pacific time (as preview/fit.js): on the shared real-clock page a window starting between 8:36 and 9:36 AM (or after 2:16
+// or 5:16 AM) opened on a 96 % state, and "High 96 %" took the window start (1.3.1: "High 96 % · 8:36 AM" on a run at 8:36).
 // Contract: module.exports = async (page, check) => {}.
-module.exports = async (page, check) => {
+module.exports = async (shared, check) => {
+  const ctx = await shared.context().browser().newContext({viewport: shared.viewportSize() || {width: 1280, height: 900}, timezoneId: "America/Los_Angeles"});
+  try {
+    const page = await ctx.newPage();
+    await page.clock.setFixedTime(new Date("2026-10-28T14:41:00-07:00"));
+    await page.goto(shared.url());
+    await page.waitForFunction(() => window.__ready);
+    await run(page, check);
+  } finally { await ctx.close(); }
+};
+async function run(page, check) {
   const ready = () => page.waitForFunction(() => [...document.querySelectorAll("jam-graph")].filter(g => g._config.range || g._config.guide)
     .every(g => g.shadowRoot.querySelector("svg") && (!g._config.footer || g.shadowRoot.querySelector(".ft"))), null, {timeout: 6000}).catch(() => {});
   await ready();
@@ -143,4 +156,4 @@ module.exports = async (page, check) => {
   check(sc.small.length === 2 && inPlot(sc.small) && !sc.overSmall, `jam-graph range at 80px with min / max at the extremes: labels flip inside the plot, apart (${JSON.stringify(sc.small.map(l => [Math.round(l.y), Math.round(l.x)]))})`);
   check(/^1\s*μg\/m³$/.test(sc.sevCur) && sc.sevLegend === 2 && sc.sevUnit === "μg/m³" && sc.sevGl.length === 1 && /^15 μg\/m³$/.test(sc.sevGl[0]),
     `jam-graph show_value on several series + a bare guide value (${sc.sevCur}, legend ${sc.sevLegend}, guide "${sc.sevGl[0]}", title unit "${sc.sevUnit}")`);
-};
+}

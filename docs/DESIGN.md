@@ -184,6 +184,13 @@ can"); until 0.11 "Jam Calm" (below, "Calm" = Hi-Fi). Calm, ordered, few things 
 - **One orange per screen**: Pause where something plays (a card is drawn as if alone on its screen), the Lock key by day
   while someone is home (amber ▲ "Unlocked"); after dark or with nobody home the door is alert: red word and the solid red
   key, no orange. The kiosk gives the door's key precedence over a dock Pause.
+- **Kiosk full-bleed** (1.3.1): on a kiosk view (jam-screensaver's `kiosk` rule: `?kiosk` / `kiosk: true`, not in edit mode,
+  not escaped) jam-kiosk is the screen: its host goes `position: fixed` at 0,0, innerWidth x innerHeight (a containing
+  block ancestor is measured and undone), its ground paints the host and `<html>` (+ `overscroll-behavior: none`), so no
+  other ground shows; the face keeps the mockup's insets from the screen edge + `env(safe-area-inset-*)`. Off on edit mode,
+  escape, disconnect: every inline style it set is restored. Without the rule (desktop / phone dashboards) nothing changes.
+  Card and page are one surface: without a Hi-Fi theme the card draws its built-in Night palette, and paints the page with
+  it. Check: preview/checks/90-kiosk-bleed.js (HA 2026.10 sections view, 1024x768 / 961x601, Day / Night / HA light).
 - **Kiosk**: walnut rule, room label, the door (word + round window), the clock, the date, one weather line, three keys
   (glyph, name, word; a Pause key while playing). Sheets cover the screen (eyebrow, title, Close ×) and never scroll: a
   block's `rows` lays its cards out; jam-tv / jam-speaker `size: kiosk` are two-column sheets of their own. Pop-ups are

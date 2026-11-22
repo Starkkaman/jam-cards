@@ -1983,10 +1983,17 @@
       if (row) clk.append(row);
     }
     kh.append(top, clk, dock);
-    // The mockup measures from the screen edge (44 / 40px; Echo 34 / 28-30px): take off what HA's view already pads.
+    // The mockup measures from the screen edge (44 / 40px; Echo 34 / 28-30px): take off what HA's view already pads. A
+    // full-bleed kiosk (1.3.1: the card is the screen) keeps them whole, plus the safe areas (notch, home bar).
     const r = card.getBoundingClientRect(), side = echo ? 34 : 44, tb = echo ? 28 : 40, bt = echo ? 30 : 40;
-    k.style.setProperty("--kpl", Math.max(12, side - r.left) + "px"); k.style.setProperty("--kpr", Math.max(12, side - (innerWidth - r.right)) + "px");
-    k.style.setProperty("--kpt", Math.max(12, tb - r.top) + "px"); k.style.setProperty("--kpb", Math.max(12, bt - 16) + "px");
+    if (card._bleed) {
+      const sa = (v, e) => `calc(${v}px + env(safe-area-inset-${e}, 0px))`;
+      k.style.setProperty("--kpl", sa(side, "left")); k.style.setProperty("--kpr", sa(side, "right"));
+      k.style.setProperty("--kpt", sa(tb, "top")); k.style.setProperty("--kpb", sa(bt, "bottom"));
+    } else {
+      k.style.setProperty("--kpl", Math.max(12, side - r.left) + "px"); k.style.setProperty("--kpr", Math.max(12, side - (innerWidth - r.right)) + "px");
+      k.style.setProperty("--kpt", Math.max(12, tb - r.top) + "px"); k.style.setProperty("--kpb", Math.max(12, bt - 16) + "px");
+    }
     k.append(kh);
     // the weather line's "high 70°" from the hourly forecast (subscribed once, quietly)
     if (wx && !K.sub) {

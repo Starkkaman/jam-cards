@@ -21,6 +21,13 @@ sheets never scroll.
    (the kiosks) switches with the sun whatever its own dark setting; whoever picks **Hi-Fi** in their profile keeps following
    their own device.
 
+**1.3.1: the kiosk is the screen.** Screensaver photos fill the screen (cover, no bars). On a kiosk view (`?kiosk`, or
+`kiosk: true` on the card) jam-kiosk fills the screen edge to edge: no frame of the page's ground around it, its content
+keeps the mockup's insets plus the safe areas, edit mode and the 2 s corner escape put it back in the view. Dark kiosk on a
+light page: the page wasn't on a Hi-Fi theme (HA's default light ground #fafafa around the built-in Night palette); the
+full-bleed card now paints the page's ground in its own, so the screen is one surface either way. Pick a Hi-Fi theme (or
+Backend-selected with the sunrise / sunset automation) on each kiosk for day / night.
+
 **1.3.0: kiosk music.** The Hi-Fi kiosk Music key opens a full-screen now-playing sheet (big cover, Back / Play-Pause /
 Skip, this room's volume, shuffle) with Library and Speakers side by side. Library searches and browses Music Assistant;
 Speakers shows one column per zone (what it plays, Play / Pause, its own volume) with "Play this in" switches that join

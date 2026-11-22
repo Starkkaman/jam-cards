@@ -32,7 +32,8 @@
    shadow roots (document path as fallback). A MutationObserver (childList only, on those three roots) re-adds the style
    if HA re-renders; no polling. The styles are removed on navigation to another dashboard (location-changed / popstate)
    or when the last kiosk card leaves while the URL is no longer on its dashboard. Way out: a 2 s long-press in the
-   top-left 48x48 px corner restores the chrome until the page reloads.
+   top-left 48x48 px corner restores the chrome until the page reloads. jam-kiosk (1.3.1) joins the same controller (same
+   `kiosk` rule) and is full-bleed while it holds; clear() tells it (document event jam-kiosk-chrome).
    Media source (0.4.0, images.media): the folder is browsed (hass.callWS media_source/browse_media) on start and then at
    most once per hour (after a failure or an empty folder: retried after 10 min); only children with media_class "image" are
    kept, as media_content_ids in memory, sorted by title (shuffle: a per-load seeded order). Each image is resolved
@@ -111,8 +112,8 @@ const SS_CSS = `
   .shift .txt{animation:var(--jam-kf-ss-pop,jam-ss-pop) calc(160ms * var(--dur)) var(--jam-ease-2,steps(2,end)) 1 both}
   @keyframes jam-ss-cut{from{transform:scaleX(0);transform-origin:0 0}to{transform:none;transform-origin:0 0}}
   @keyframes jam-ss-pop{from{opacity:0}to{opacity:1}}
-  /* Images: at most two <img> (current + preloading next), contained on ink. */
-  .img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--ink);visibility:hidden}
+  /* Images: at most two <img> (current + preloading next); they fill the screen (cover, centre-cropped; Isaac 2026-11-22). */
+  .img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;background:var(--ink);visibility:hidden}
   .img.cur,.img.in{visibility:visible}
   .img.cut{animation:var(--jam-kf-ss-pop,jam-ss-pop) calc(120ms * var(--dur)) var(--jam-ease-2,steps(2,end)) 1 both}
   .sdock{position:absolute;left:3vw;bottom:4vh;display:grid;gap:1.4vh;justify-items:start}
@@ -284,6 +285,7 @@ const JamKiosk = {
       document.removeEventListener("pointermove", this._onMove, {capture: true});
     }
     this.dash = null; this.mo = null;
+    document.dispatchEvent(new Event("jam-kiosk-chrome")); // a full-bleed jam-kiosk (1.3.1) re-reads the kiosk rule
   },
   /* Way out: hold the top-left 48x48 corner for 2 s -> chrome back until reload. */
   press(e) {
