@@ -83,12 +83,12 @@ fixed in the cards, and a card under no Hi-Fi theme (Home Assistant's default th
 palettes. Update [jam-theme](https://github.com/Starkkaman/jam-theme) as well: `themes/jamboard.yaml` (the file HACS
 installs) now holds the theme **Hi-Fi** instead of JamBoard; select **Hi-Fi** after `frontend.reload_themes`.
 Cards Hi-Fi draws in layouts of its own: jam-light, jam-tile / jam-button on switches and actions, jam-fan (the purifier),
-jam-scenes, jam-house, jam-heading, jam-tv (TV card + TV / Source / Remote pop-ups), jam-speaker, jam-media `compact` (the PC
+jam-humidifier (the purifier's sibling), jam-scenes, jam-house, jam-heading, jam-tv (TV card + TV / Source / Remote pop-ups), jam-speaker, jam-media `compact` (the PC
 row) and jam-kiosk. Every other card keeps its own layout in the Hi-Fi skin (Plex Mono labels, flat keys with a hairline,
 grooves like the faders, no cut corners, the default accent is the ink instead of a room colour).
 
 Twenty-two cards have a visual editor and a live preview in the card picker: jam-heading, jam-hero, jam-tile, jam-choice,
-jam-slider, jam-button, jam-gauge, jam-fan, jam-weather, jam-graph, jam-alerts, jam-light, jam-speaker, jam-media,
+jam-slider, jam-button, jam-gauge, jam-fan, jam-humidifier, jam-weather, jam-graph, jam-alerts, jam-light, jam-speaker, jam-media,
 jam-house, jam-screensaver, jam-list, jam-panel, jam-tabs, jam-scenes and jam-tv (main options and sources). List options
 such as hero chips, list rows, panel rows, tabs, scenes, house alerts, light whites / presets, speaker pins, screensaver
 `now` and TV sources are edited as a list of items (Home Assistant 2026.10 or newer). Options the form does not show
@@ -555,6 +555,34 @@ sensor: sensor.air_purifier_air_quality
 | `switch_accent` | Jam Calm: the power switch's accent (default the air / climate teal) |
 | `accent` | Power glyph when on, active speed and preset |
 | `size` | `kiosk` (opt-in): 36 px name, 18 px label, 64 px speed / preset keys with 18 px text, 64 px power corner |
+
+### jam-humidifier
+Dehumidifier / humidifier, the air purifier's sibling (same grille, readout, small power switch and key rows): the room
+humidity on the readout, target − / + (or drag the value; one call after a burst, clamped to the device's range), mode keys
+plus Continuous, fan speed keys, a red "Tank full — empty it" band (and red edge) while the tank sensor is on, an ochre
+"Fault <code>" band for other faults. While continuous (the switch on, or a target below `min_humidity`) the target is
+dimmed; − / + or a mode key turns the continuous switch off first.
+```yaml
+type: custom:jam-humidifier
+entity: humidifier.bedroom_dehumidifier
+fan_entity: fan.bedroom_dehumidifier
+continuous_entity: switch.bedroom_dehumidifier_continuous
+tank_entity: binary_sensor.bedroom_dehumidifier_tank
+problem_entity: binary_sensor.bedroom_dehumidifier_problem
+mode_names: {normal: Dehumidify}
+```
+| Option | Description |
+|---|---|
+| `entity` | humidifier (required): power, target (`set_humidity`), modes (`set_mode`) |
+| `name` | Name override |
+| `fan_entity` | fan: Low / Mid / High keys from its `percentage_step` (`fan.set_percentage`) |
+| `continuous_entity` | switch: the Continuous key (on = runs non-stop) |
+| `tank_entity` | binary_sensor: on = tank full (the red band) |
+| `problem_entity` | binary_sensor: on = fault (the ochre band, with its `fault_code`) |
+| `mode_names` | Map of mode to label (default title case) |
+| `switch_accent` | The power switch's accent (default the air / climate teal) |
+| `accent` | Active key mark and the target groove |
+| `size` | `kiosk` (opt-in): the purifier's kiosk sizes |
 
 ### jam-house
 House strip for a landing view: inside / outside temperature, condition word, front door chip (tap = lock), who's home,

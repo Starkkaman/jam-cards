@@ -22,7 +22,7 @@
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
+  const CM_NAMES = new Set("cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -673,6 +673,49 @@
         {pressed: v === act, disabled: off, key: "sp" + v, aria: `Speed ${v} %`}));
       root.append(keys);
     }
+    b.append(root);
+    return true;
+  };
+
+  /* ---------- jam-humidifier (2026-11-27, Isaac: "It should look similar to the air purifier"): the purifier's sibling. Grille,
+     readout (the room humidity on the seven-segment window) + name + small switch, the tank / fault bands, the target
+     − / value / + (the value a key-faced slider over a thin groove), mode keys and fan keys in the purifier's key row. The card
+     object keeps the state, the calls, the burst / drag / hold logic (_view, _slider, _steps; src/cards/jam-humidifier.js). */
+  R["jam-humidifier"] = (card, b) => {
+    const v = card._view(), {c, bad, on, m, name} = v;
+    jamState(card, bad ? "offline" : on ? "on" : "off");
+    const root = ce("div", "cm cw appl hum" + (v.kio ? " kio" : "") + (v.tank ? " tank" : "") + (c.accent ? " acc" : ""));
+    root.dataset.st = bad ? "offline" : on ? "on" : "off";
+    const gr = ce("div", "grille"); gr.setAttribute("aria-hidden", "true"); root.append(gr);
+    const face = ce("div", "afc"), ro = ce("div", "ro");
+    ro.append(seg7(v.room == null ? "--" : String(v.room).slice(-3).padStart(2, " "), v.room == null ? "Room humidity unknown" : `Room ${v.room} %`), ce("span", "u", "Room %"));
+    const nm = ce("div", "an"); nm.append(ce("span", "aname", name));
+    nm.append(ce("span", "asub" + (bad ? " al" : ""), bad ? OFFLINE : !on ? "Off" : "Running" + (v.mode ? " · " + lc(v.mode) : "")));
+    asButton(nm, () => moreInfo(card, c.entity)); nm.setAttribute("aria-label", `${name}: details`);
+    face.append(ro, nm, jamSwitch({on, offline: bad, kind: "climate", accent: c.switch_accent, big: v.kio, label: `${name} power`, onToggle: v.power}));
+    root.append(face);
+    if (v.tank) {
+      const band = ce("div", "hband"); band.dataset.band = "tank";
+      band.innerHTML = JH_TANK; // static glyph
+      band.append(ce("span", "", "Tank full — empty it"));
+      root.append(band);
+    }
+    if (v.fault) { const f = ce("div", "hband hflt", v.fault); f.dataset.band = "fault"; root.append(f); }
+    const tc = ce("div", "vsteps htc" + (m.cont ? " cont" : "")); tc.setAttribute("role", "group"); tc.setAttribute("aria-label", "Target humidity");
+    const [dn, up] = card._steps(bad).map(d => key(null, d.key, d.run, {aria: d.aria, key: d.key, disabled: d.disabled}));
+    const tv = ce("div", "k htv"), hv = ce("span", "hv", m.cont || bad ? v.target : `Target ${v.target}`), g = ce("i", "hgr"), gf = ce("i", "hgf");
+    g.setAttribute("aria-hidden", "true"); g.append(gf); tv.append(hv, g);
+    gf.style.width = (m.cont || m.t == null || m.max <= m.min ? 0 : Math.max(0, Math.min(100, ((m.t - m.min) / (m.max - m.min)) * 100))) + "%";
+    card._slider(tv, g, v);
+    tc.append(dn, tv, up); root.append(tc);
+    card._tcRefs = {tc, tv, v: hv, gf, pre: "Target "};
+    const row = (label, keys) => {
+      const r = ce("div", "hrow"), k = ce("div", "akeys"); k.setAttribute("role", "group"); k.setAttribute("aria-label", label); k.style.setProperty("--n", keys.length);
+      for (const d of keys) k.append(key(d.label, null, d.run, {pressed: d.pressed, disabled: d.disabled, key: d.key, aria: d.aria}));
+      r.append(lab(label), k); root.append(r);
+    };
+    if (v.modes.length) row("Mode", v.modes);
+    if (v.fan) row("Fan", v.fan);
     b.append(root);
     return true;
   };
@@ -2249,6 +2292,29 @@
 .c-seg7 .c-sg{fill:var(--csegg)}.c-seg7 .c-sg.c-on{fill:var(--ccream)}
 .c-akeys{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:6px}
 .c-akeys .c-k{font:500 14px var(--cmono);padding:8px 4px}
+/* dehumidifier (jam-humidifier): the purifier's parts + the tank / fault bands and the target steps */
+.c-hum.c-tank{border-color:var(--calert);box-shadow:inset 0 0 0 1px var(--calert)}
+.c-hum .c-asub.c-al{color:var(--calink)}
+.c-hum .c-asub,.c-hum .c-akeys .c-k{font-size:15px}
+.c-hband{display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 14px;border-radius:12px;background:var(--calert);color:#1c0804;font:600 15px/1.25 var(--body);overflow-wrap:anywhere}
+.c-hband svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.c-hband.c-hflt{min-height:36px;padding:7px 12px;background:var(--cor);color:#1a1206;font:500 13px/1.25 var(--body)}
+.c-htc{grid-template-columns:56px minmax(0,1fr) 56px}
+.c-htc .c-k{min-height:52px}
+.c-htc .c-htv{flex-direction:column;gap:7px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;min-width:0;padding:8px 12px}
+.c-htv .c-hv{font:500 15px var(--cmono);white-space:nowrap;font-variant-numeric:tabular-nums}
+.c-hgr{display:block;width:100%;height:4px;border-radius:2px;background:var(--cgroove);box-shadow:inset 0 0 0 1px var(--cln);overflow:hidden}
+.c-hgf{display:block;height:100%;background:var(--cink)}
+.c-hum.c-acc .c-hgf{background:var(--acc)}
+.c-htc.c-cont .c-hgf{visibility:hidden}
+.c-htc.c-cont .c-k:not(:disabled),.c-htc.c-cont .c-hv{color:var(--cdim)}
+.c-htv[aria-disabled=true]{cursor:default;background:transparent;border-style:dashed;color:var(--cdim)}
+.c-hrow{display:grid;gap:6px;min-width:0}
+.c-hum.c-acc .c-akeys .c-k[aria-pressed=true]{box-shadow:inset 0 -3px 0 var(--acc)}
+.c-hum[data-st=off] .c-k:not(:disabled),.c-hum[data-st=off] .c-hv{color:var(--cdim)}
+.c-hum[data-st=off] .c-k[aria-pressed=true]{color:var(--cink);border-color:var(--cdim)}
+.c-hum[data-st=off] .c-hgf{background:var(--cdim)}
+.c-hum .c-k:disabled{background:transparent;border-style:dashed}
 /* scenes: pills (a 4-up grid in a narrow column) */
 .c-scn{display:flex;gap:8px;flex-wrap:wrap}
 .c-scn .c-k{border-radius:999px;padding:8px 16px}
@@ -2628,6 +2694,7 @@ div.c-rd{cursor:default}
 .c-lc.c-kio .c-rk{--pd-sym:34px;--pd-sw:3.2;--pd-ew:4px;--pd-band:8px}
 .c-kio .c-vf .c-cp{height:30px;bottom:calc((100% - 30px) * var(--vn))}.c-kio .c-vf .c-cp b{font-size:16px}
 .c-kio .c-ofx .c-note{font-size:16px}
+.c-hum.c-kio .c-hband{font-size:18px;min-height:56px}.c-hum.c-kio .c-hband.c-hflt{font-size:15px;min-height:44px}.c-hum.c-kio .c-htc{grid-template-columns:68px minmax(0,1fr) 68px}.c-hum.c-kio .c-htc .c-k{min-height:64px}.c-hum.c-kio .c-htv .c-hv{font-size:17px}
 .c-appl.c-kio .c-k,.c-kio .c-akeys .c-k{font-size:17px}.c-appl.c-kio .c-asub{font-size:16px}.c-appl.c-kio .c-aname{font-size:21px}.c-appl.c-kio .c-u{font-size:15px}
 .c-scn.c-kio .c-k{min-height:52px;padding:8px 22px}
 .c-kio .c-mtitle{font-size:30px}.c-kio .c-msub{font-size:16px}

@@ -87,6 +87,7 @@ const JE_LABELS = {
   ranges: "Fixed ranges", items: "Squares", thresholds: "Thresholds", word: "Word on the label (default high / low)", decimals: "Decimals", above: "Above", below: "Below",
   lines: "Lines (rooms)", stations: "Stations (entities, in order)", calendars: "Calendars",
   events: "Events to show", hours: "Look ahead (hours)", message: "Message", text: "Text", severity: "Severity",
+  fan_entity: "Fan (speed keys)", continuous_entity: "Continuous switch", tank_entity: "Tank full sensor", problem_entity: "Problem sensor",
   conditions: "Show while (all hold)", condition: "Condition", state_not: "State is not", action_name: "Key name",
 };
 /* Per card labels where a shared key means something else (jam-house `alerts` = alert chips). */
@@ -236,6 +237,17 @@ const JAM_EDITORS = {
   "jam-fan": {
     schema: [jeEnt("entity", "fan", {required: true}), jeText("name"), jeGrid(jeEnt("sensor", "sensor"), jeEnt("extra_sensor", "sensor")), JE_ACCENT],
     stub: (h, e) => ({entity: jePick(h, e, jeDom("fan"), "fan.jam")}),
+  },
+  "jam-humidifier": {
+    schema: [jeEnt("entity", "humidifier", {required: true}), jeText("name"),
+      jeGrid(jeEnt("fan_entity", "fan"), jeEnt("continuous_entity", "switch")), jeGrid(jeEnt("tank_entity", "binary_sensor"), jeEnt("problem_entity", "binary_sensor")),
+      JE_ACCENT, jeSel("size", ["normal", "kiosk"], {default: "normal"})],
+    // the starter finds the device's siblings by its object id (fan.<id>, switch.<id>_continuous, binary_sensor.<id>_tank / _problem)
+    stub: (h, e) => { const id = jePick(h, e, jeDom("humidifier"), "humidifier.jam"), o = id.split(".")[1], st = (h && h.states) || {};
+      const has = x => (st[x] ? x : null), out = {entity: id};
+      for (const [k, x] of [["fan_entity", `fan.${o}`], ["continuous_entity", `switch.${o}_continuous`], ["tank_entity", `binary_sensor.${o}_tank`], ["problem_entity", `binary_sensor.${o}_problem`]])
+        if (has(x)) out[k] = x;
+      return out; },
   },
   "jam-weather": {
     schema: [jeEnt("entity", "weather", {required: true}),
