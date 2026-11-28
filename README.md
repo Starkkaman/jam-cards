@@ -21,6 +21,9 @@ sheets never scroll.
    (the kiosks) switches with the sun whatever its own dark setting; whoever picks **Hi-Fi** in their profile keeps following
    their own device.
 
+**1.4.0: jam-humidifier.** A dehumidifier / humidifier card drawn like the jam-fan purifier: room humidity readout,
+target − / + (drag), mode keys plus an optional Continuous switch, fan Low / Mid / High, a red "Tank full" band and a fault band.
+
 **1.3.1: the kiosk is the screen.** Screensaver photos fill the screen (cover, no bars). On a kiosk view (`?kiosk`, or
 `kiosk: true` on the card) jam-kiosk fills the screen edge to edge: no frame of the page's ground around it, its content
 keeps the mockup's insets plus the safe areas, edit mode and the 2 s corner escape put it back in the view. Dark kiosk on a
