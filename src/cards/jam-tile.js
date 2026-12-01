@@ -1,11 +1,13 @@
 /* ---------- jam-tile: entity block with status stripe ----------
    {type: custom:jam-tile, entity, name?, label?, control?: auto|toggle|lock|press|none, tones?: {state: on|alert|calm|off},
-    tap_action?, hold_action?, double_tap_action?, show_last_changed?, accent? (DESIGN "Colour system")}
+    tap_action?, hold_action?, double_tap_action?, show_last_changed?, accent? (DESIGN "Colour system"),
+    power?: false, power_entity?, energy_entity?, voltage_entity?, current_entity? (1.5.0, a plug's power monitoring: core
+    jamPlugPower finds the switch's device sensors; Hi-Fi writes the live watts on the card and opens the plug pop-up)}
    Card = card cut; the key is a pill (chip cut). On: stripe, value and ON key in the accent; jammed lock key red.
    control auto: lock.* -> lock, button./input_button. -> press, on/off toggleable entities -> toggle. */
 class JamTile extends JamBase {
   validate(c) { if (!c.entity) throw new Error("jam-tile: entity is required"); }
-  watched() { return [this._config.entity]; }
+  watched() { const c = this._config, p = jamPlugPower(this._hass, c.entity, c); return [c.entity, p && p.power, ...(this._cmPopIds || [])].filter(Boolean); } // + the plug's power sensor, an open plug pop-up's sensors
   css() { return `
     .tile{--p-r:12px;display:grid;gap:4px;min-height:78px;align-content:center}
     .row{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:space-between;align-items:center}

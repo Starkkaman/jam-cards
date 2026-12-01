@@ -8,14 +8,19 @@
    tinted by kind: plug blue, climate teal, automation violet, setting / kiosk steel; default by domain). Tap the switch =
    automation.toggle for an automation, else homeassistant.toggle (the switch flips at once, the next state settles it); tap
    the name = more-info. only_on: rows show only while on ("What's on"), the empty text when none is. Offline (unavailable /
-   missing) = the dashed switch and the word Offline in the alert text colour; unknown = a hollow disabled switch, "Unknown". */
+   missing) = the dashed switch and the word Offline in the alert text colour; unknown = a hollow disabled switch, "Unknown".
+   Plug power (1.5.0): a switch whose device has a power sensor (core jamPlugPower; per row power_entity / energy_entity /
+   voltage_entity / current_entity override, power: false on the card or a row turns it off) writes its live watts in the
+   kicker ("On · 420 W", "On · no power data" while the sensor is unavailable) and its name opens the look's plug pop-up
+   (motif plugPop; more-info where a look has none). */
 const JSL_KIND = Object.freeze({plug: ["plug", "plug"], climate: ["climate", "climate"], automation: ["auto", "automation"], auto: ["auto", "automation"],
   setting: ["set", "setting"], set: ["set", "setting"], kiosk: ["set", "kiosk"]});
 const JSL_AUTO_ON = new Set(["climate", "humidifier", "water_heater"]); // on = any state but off
 class JamSwitchList extends JamBase {
   validate(c) { if (!Array.isArray(c.entities) || !c.entities.length) throw new Error("jam-switch-list: entities is required"); }
   _rows() { return this._config.entities.map(e => (typeof e === "string" ? {entity: e} : e)).filter(r => r && r.entity); }
-  watched() { return this._rows().map(r => r.entity); }
+  _plug(r) { return jamPlugPower(this._hass, r.entity, {power: this._config.power, ...r}); }
+  watched() { return [...this._rows().flatMap(r => { const p = this._plug(r); return p ? [r.entity, p.power] : [r.entity]; }), ...(this._cmPopIds || [])]; }
   css() { return `
     .sl{--p-t:4px;--p-b:4px;--p-l:16px;--p-r:16px;display:block}
     .ttl{font:500 12px/1.25 var(--cmono,"IBM Plex Mono",ui-monospace,monospace);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);padding:10px 0 4px;margin:0}
@@ -38,12 +43,12 @@ class JamSwitchList extends JamBase {
       if (c.only_on && !on) continue;
       shown++;
       const [kind, kw] = JSL_KIND[r.kind] || (k => [k, {plug: "plug", climate: "climate", auto: "automation", set: "setting"}[k]])(jamSwitchKind(r.entity));
-      const name = r.name || friendly(h, r.entity), word = r.sub || kw;
+      const name = r.name || friendly(h, r.entity), pw = this._plug(r), word = pw ? jamWatts(h, pw.power) || "no power data" : r.sub || kw;
       const row = el("div", "r");
       row.dataset.entity = r.entity; row.dataset.st = offline ? "offline" : unknown ? "unknown" : on ? "on" : "off";
       const nm = el("div", "n", name);
       nm.append(el("span", "w" + (offline ? " al" : ""), offline ? OFFLINE : unknown ? "Unknown" : `${on ? "On" : "Off"} · ${word}`));
-      asButton(nm, () => moreInfo(nm, r.entity));
+      asButton(nm, () => { if (!(pw && motif("plugPop", this, this, pw, name))) moreInfo(nm, r.entity); });
       const auto = dom === "automation";
       const sw = jamSwitch({on, offline, disabled: unknown, kind, accent: r.accent, label: `${name} power`,
         onToggle: () => jamCall(sw, this._hass, auto ? "automation" : "homeassistant", "toggle", {entity_id: r.entity}, "toggle", `Couldn't switch ${name}`)});
@@ -52,6 +57,7 @@ class JamSwitchList extends JamBase {
     }
     if (!shown) face.append(el("div", "e", c.empty || "Nothing on"));
     b.append(root);
+    if (this._plugLive) this._plugLive(); // an open plug pop-up follows the states
   }
   getCardSize() { return 1 + Math.ceil(this._rows().length * .8); }
   getGridOptions() { return {columns: 12, rows: "auto", min_columns: 3}; }
