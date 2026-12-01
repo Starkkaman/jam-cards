@@ -22,7 +22,7 @@
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("msl mch msel mpk mdt moff mdead mnm mpw mlit mhint nosel cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
+  const CM_NAMES = new Set("msl mch msel mpk mdt moff mdead mnm chp prs wsw tvc mhint nosel cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -401,21 +401,18 @@
       box.append(t); body.append(box);
     }});
   }
-  /* Light pop-up: brightness, whites (5 by default, with their colours), colour (hue + saturation sliders), your colours, group members,
-     turn off in, automations (config `automations`). Kiosk: centred, two columns. */
+  /* Light pop-up (Isaac's review 2026-12-01): the member chips (a group), then one compact Presets block (the whites, 2 by
+     default, or the WLED presets; your colours), Brightness, Temperature (the kelvin slider), Colour (hue + saturation),
+     group members, turn off in, automations (config `automations`). No power key in the header: the card face keeps its own
+     power, a member chip's paddle switches that member. Kiosk: centred, two columns. */
   function lightPop(card) {
     const c = card._config, h = card._hass, name = card._name();
     card._loadColors();
     // the saved colours arrive from the user data a moment later: refill once they are in
     if (typeof LIGHT_COLORS_LOAD !== "undefined" && LIGHT_COLORS_LOAD) LIGHT_COLORS_LOAD.then(() => Promise.resolve().then(() => fillPop(card)));
-    const pwr = ce("button", "pwr"); pwr.type = "button"; pwr.dataset.key = "power"; pwr.append(ic("pwr"));
-    pwr.addEventListener("click", () => card._power()); // group-wide, whatever is selected
     card._selReset(); // a group's pop-up opens with every member selected (never saved)
-    popup(card, {kicker: lightKick(card, stateObj(h, c.entity)),
-      title: name, keys: [pwr], kiosk: c.size === "kiosk", refresh: () => {
-        const s = stateObj(card._hass, c.entity), on = !!s && s.state === "on";
-        pwr.setAttribute("aria-pressed", String(on)); pwr.setAttribute("aria-label", `${name} power, ${on ? "On" : "Off"}`);
-      }, fill: (body, api) => lightPopBody(card, body, api), onClose: () => card._selReset()});
+    popup(card, {kicker: lightKick(card, stateObj(h, c.entity)), title: name, keys: [], kiosk: c.size === "kiosk",
+      fill: (body, api) => lightPopBody(card, body, api), onClose: () => card._selReset()});
   }
   /* The light pop-up's kicker: WLED / the place for a single light; the place + "All N lights" / "K of N selected" for a group. */
   function lightKick(card, s) {
@@ -430,8 +427,9 @@
     return friendly(h, id).replace(new RegExp("^" + g.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+", "i"), "");
   }
   /* Group member chips (2026-12-01): one per member; the colour dot (a hollow ring off, dashed offline) and the name select it
-     for the brightness / white / colour controls; the power glyph at its right edge switches just that member. */
-  function memberChips(card, s) {
+     for the brightness / white / colour controls; the small paddle at its right edge (the cards' I / O rocker, 44px, Isaac's
+     review 2026-12-01) switches just that member. host = the pop-up body (day / night tones). */
+  function memberChips(card, s, host) {
     const c = card._config, h = card._hass, ids = card._memberIds(s), sel = new Set(card._selIds(s));
     const row = ce("div", "msl"); row.setAttribute("role", "group"); row.setAttribute("aria-label", "Lights the controls change");
     const acc = c.accent && card._body ? getComputedStyle(card._body).getPropertyValue("--acc").trim() : "";
@@ -449,14 +447,12 @@
         card._selToggle(id, stateObj(card._hass, c.entity)); card._cmHs = card._cmCt = null; // the sliders follow the new selection
         fillPop(card);
       });
-      const pw = ce("button", "mpw" + (mOn ? " mlit" : "")); pw.type = "button"; pw.dataset.key = "mp:" + id; pw.append(ic("pwr"));
-      if (mOff) { pw.disabled = true; pw.setAttribute("aria-label", `${nm} power, Offline`); }
-      else { pw.setAttribute("aria-pressed", String(mOn)); pw.setAttribute("aria-label", `${nm} power, ${mOn ? "On" : "Off"}`); }
-      pw.addEventListener("click", e => {
-        e.stopPropagation();
+      // the paddle: the cards' rocker (I / O, the same two tones), shrunk to the chip; never changes the selection
+      const pw = rocker(card, host, {name: nm, on: mOn, offline: mOff, color: mOn ? cssRgb(lampRgb(m)) : null, onToggle: () => {
         const cur = stateObj(card._hass, id); if (dead(cur)) return;
         jamCall(card, card._hass, "light", cur.state === "on" ? "turn_off" : "turn_on", {entity_id: id});
-      });
+      }});
+      pw.classList.add(C("chp")); pw.dataset.key = "mp:" + id;
       chip.append(pk, pw); row.append(chip);
     }
     return row;
@@ -471,7 +467,7 @@
   /* ---------- stepless colour sliders (Isaac 2026-11-08: "I want stepless hue and saturation sliders in the light popup menu") ----------
      Horizontal faders with the colour as the track (the track is the data, not decoration): Hue 0-360° over the spectrum at
      the current saturation (at least 30 %, so the hues stay legible near white), Saturation 0-100 % from white to the
-     current hue, both full width (they replaced the 12-swatch strip); a light with colour temperature only gets a stepless Temperature slider over the mockup's whites. A tall
+     current hue, both full width (they replaced the 12-swatch strip); a light with colour temperature gets a stepless Temperature slider (its own block since 2026-12-01). A tall
      narrow cap (the colour stays visible under it), the name and the value (Plex Mono) on a line above, a live chip with the result.
      Calls go through the fader's throttle (at most one per 300 ms while dragging, the final value on release, one per key
      burst); the card holds the value it sent (_cmHs / _cmCt) for 2.5 s, so a late state from an earlier call never moves
@@ -522,7 +518,7 @@
     paint();
     return {box, chip};
   }
-  function ctSlider(card, s, set, lo, hi) {
+  function ctSlider(card, s, set, lo, hi, head) {
     const a = s.attributes, held = card._cmCt, now = Date.now();
     const st = s.state === "on" && a.color_temp_kelvin ? Number(a.color_temp_kelvin) : null;
     const k0 = held && (now - held.t < HOLD_MS || !st) ? held.k : st || Math.round((lo + hi) / 2);
@@ -535,6 +531,8 @@
       label: `${name} colour temperature`, text: v => `${v} kelvin`, capText: () => "", live: send, commit: send,
       onShow: (v, user) => { if (user) card._cmCt = {k: v, t: Date.now()}; paint(v); }}));
     r.f.style.setProperty("--trk", ctTrack(lo, hi));
+    // head: the slider's line is its block's heading (the Temperature block, Isaac's review 2026-12-01): the value and the chip right
+    if (head) { const vc = ce("span", "tvc"); vc.append(r.v, chip); r.t.append(vc); }
     box.append(r.t, r.f);
     paint(k0);
     return {box, chip};
@@ -573,59 +571,72 @@
     // the member chips (and the hint) open the pop-up under the title; kiosk: at the top of the left column, so the two
     // columns still fit the Echo's 601px
     if (grp) {
-      const row = memberChips(card, s);
+      const row = memberChips(card, s, body);
       if (none) row.append(ce("span", "mhint", "Pick a light above")); // in the chips' row: beside the last chip where it fits
       parts.push(["L", row]);
     }
-    const hasColor =c.show_color ?? modes.some(m => ["hs", "xy", "rgb", "rgbw", "rgbww"].includes(m));
-    if (c.show_brightness !== false && lightDims(s)) parts.push(["L", aim(blk("Brightness", fader({card, orient: "h", value: card._selPct(s), lit: on, color: col, cls: "big",
-      label: "Brightness", live: setPct, commit: setPct})))]);
-    if (!c.preset_entity && (c.show_color_temp ?? modes.includes("color_temp"))) {
-      const [lo, hi] = selRange(none ? ids.map(id => stateObj(h, id)).filter(Boolean) : sts, a);
-      const list = Array.isArray(c.whites) && c.whites.length ? c.whites : [{name: "Cozy", kelvin: 2200}, {name: "Warm", kelvin: 2700}, {name: "Neutral", kelvin: 3500}, {name: "Clean", kelvin: 4000}, {name: "Daylight", kelvin: 5000}];
-      const cur = selKelvin(ons);
-      const wh = ce("div", "wh");
+    const hasColor = c.show_color ?? modes.some(m => ["hs", "xy", "rgb", "rgbw", "rgbww"].includes(m));
+    const hasWhites = !c.preset_entity && !!(c.show_color_temp ?? modes.includes("color_temp"));
+    // Isaac's review 2026-12-01: one compact Presets block right under the chips (under the title for a single light): the
+    // whites (2 by default, one row of 44px keys: swatch dot, name, kelvin) or the WLED presets, then your colours; below it
+    // Brightness, Temperature (the kelvin slider), Colour (hue / saturation). Kiosk: the chips, Presets and Brightness left,
+    // Temperature, Colour and Turn off in right (the Echo's 601px, no scrolling).
+    const [lo, hi] = hasWhites ? selRange(none ? ids.map(id => stateObj(h, id)).filter(Boolean) : sts, a) : [0, 0];
+    const kCur = selKelvin(ons), rgbCur = selColour(ons), pre = [];
+    if (hasWhites) {
+      const list = Array.isArray(c.whites) && c.whites.length ? c.whites : (typeof LIGHT_WHITES !== "undefined" && LIGHT_WHITES) || [{name: "Cozy", kelvin: 2200}, {name: "Clean", kelvin: 4000}];
+      const wh = ce("div", "wh"); wh.setAttribute("role", "group"); wh.setAttribute("aria-label", "Whites");
       for (const w of list) {
         const k = Math.max(lo, Math.min(hi, Number(w.kelvin) || 2700));
-        const btn = key("", null, () => pick({color_temp_kelvin: k}), {pressed: cur != null && Math.abs(cur - k) <= 60, key: "w" + k, aria: `${w.name} white, ${k} K`});
-        const cc = ce("i", "cc"); cc.style.setProperty("--c", rgbCss(whiteOf(k)));
-        btn.prepend(cc); btn.append(ce("span", "kl", w.name), ce("small", "num", `${k} K`));
+        const btn = key("", null, () => pick({color_temp_kelvin: k}), {pressed: kCur != null && Math.abs(kCur - k) <= 60, key: "w" + k, aria: `${w.name} white, ${k} K`});
+        const dot = ce("i", "wsw"); dot.setAttribute("aria-hidden", "true"); dot.style.setProperty("--c", rgbCss(whiteOf(k)));
+        btn.append(dot, ce("span", "kl", w.name), ce("small", "num", `${k} K`));
         wh.append(btn);
       }
-      // 2026-12-01: the kelvin slider shows with the colour sliders too (85817aa kept it to colour-temperature-only lights,
-      // so every colour + white bulb and group lost its stepless temperature)
-      if (hi > lo) {
-        const t = ctSlider(card, {state: cur != null ? "on" : "off", attributes: {color_temp_kelvin: cur}}, set, lo, hi);
-        parts.push(["L", aim(blk(labChip("White", t.chip), wh, t.box))]);
-      } else parts.push(["L", aim(blk("White", wh))]);
+      pre.push(aim(wh));
     }
     const ps = c.preset_entity && stateObj(h, c.preset_entity);
     if (ps && !dead({state: ps.state === "unknown" ? "x" : ps.state}) && Array.isArray(ps.attributes.options)) {
-      // WLED presets: one key per option of the select (the one running presses in)
-      const g = ce("div", "chips3");
+      // WLED presets: one key per option of the select (the one running presses in); the light's own select, never dimmed
+      const g = ce("div", "chips3"); g.setAttribute("role", "group"); g.setAttribute("aria-label", "WLED presets");
       for (const o of ps.attributes.options) g.append(key(o, null, () => jamCall(card, card._hass, "select", "select_option", {entity_id: c.preset_entity, option: o}),
         {pressed: lc(ps.state) === lc(o), key: "p:" + o}));
-      parts.push(["L", blk("Presets", g)]);
+      pre.push(g);
     }
     if (hasColor) {
-      const cur = selColour(ons);
+      const yc = ce("div", "yc"), saved = (typeof LIGHT_COLORS !== "undefined" && LIGHT_COLORS) || [];
+      yc.setAttribute("role", "group"); yc.setAttribute("aria-label", "Your colours");
+      saved.slice(-4).forEach((rgb, i) => {
+        const sw = ce("i", "swin"); sw.style.setProperty("--c", rgbCss(guard(fullRgb(rgb) || rgb)));
+        const k = key("", null, () => pick({rgb_color: rgb.slice(0, 3)}), {aria: "Your colour " + (i + 1), key: "y" + i, pressed: !!rgbCur && Math.hypot(...rgbCur.map((v, j) => v - (fullRgb(rgb) || rgb)[j])) < 20});
+        k.prepend(sw); yc.append(k);
+      });
+      const save = key("Save this", "plus", () => { if (rgbCur) { card._saveColor(rgbCur); fillPop(card); } }, {key: "save", disabled: !rgbCur}); // the colour the selection shows
+      yc.append(save);
+      pre.push(aim(yc));
+    }
+    if (pre.length) {
+      const pb = blk("Presets", ...pre); pb.classList.add(C("prs"));
+      parts.push(["L", none && pre.every(n => n.inert) ? aim(pb) : pb]); // dimmed whole unless it holds the WLED presets
+    }
+    if (c.show_brightness !== false && lightDims(s)) parts.push(["L", aim(blk("Brightness", fader({card, orient: "h", value: card._selPct(s), lit: on, color: col, cls: "big",
+      label: "Brightness", live: setPct, commit: setPct})))]);
+    // 2026-12-01: the kelvin slider shows with the colour sliders too (85817aa kept it to colour-temperature-only lights,
+    // so every colour + white bulb and group lost its stepless temperature); its own line is the block's heading
+    if (hasWhites && hi > lo) {
+      const t = ctSlider(card, {state: kCur != null ? "on" : "off", attributes: {color_temp_kelvin: kCur}}, set, lo, hi, true);
+      parts.push(["R", aim(blk(null, t.box))]);
+    }
+    if (hasColor) {
       // Isaac 2026-11-08: "The hue should replace the color slider. And they should both be the same width as the color slider."
       // the sliders start from the first selected member that is on in a colour mode (the light itself when it is one light)
       const crep = ons.find(m => !["color_temp", "white"].includes(m.attributes.color_mode)) || ons[0] || sts[0] || s;
       const t = toneSliders(card, crep, set);
       parts.push(["R", aim(blk(labChip("Colour", t.chip), t.box))]);
-      const yc = ce("div", "yc"), saved = (typeof LIGHT_COLORS !== "undefined" && LIGHT_COLORS) || [];
-      saved.slice(-4).forEach((rgb, i) => {
-        const sw = ce("i", "swin"); sw.style.setProperty("--c", rgbCss(guard(fullRgb(rgb) || rgb)));
-        const k = key("", null, () => pick({rgb_color: rgb.slice(0, 3)}), {aria: "Your colour " + (i + 1), key: "y" + i, pressed: !!cur && Math.hypot(...cur.map((v, j) => v - (fullRgb(rgb) || rgb)[j])) < 20});
-        k.prepend(sw); yc.append(k);
-      });
-      const save = key("Save this", "plus", () => { if (cur) { card._saveColor(cur); fillPop(card); } }, {key: "save", disabled: !cur}); // the colour the selection shows
-      yc.append(save);
-      parts.push(["R", aim(blk("Your colours", yc))]);
     }
-    // kiosk: the member chips stand in for this block (pick one, then Brightness; its power glyph), so the pop-up still fits
-    // the Echo's 601px without scrolling
+    const rightUsed = parts.some(([sd]) => sd === "R"); // kiosk: Turn off in joins the sliders on the right
+    // every member's own brightness + paddle, all members whatever is selected (Isaac's review 2026-12-01: kept); kiosk: the
+    // member chips stand in for this block (pick one, then Brightness; its paddle), so the pop-up still fits the Echo's 601px
     if (c.show_members !== false && ids.length && !kio) {
       const box = blk("In this group");
       for (const id of ids) {
@@ -639,14 +650,13 @@
         row.append(mini);
         box.append(row);
       }
-      // kiosk: with the colour sliders on the right, the members go left and Turn off in right (the Echo's 601px, no scrolling)
-      parts.push([kio && hasColor ? "L" : "R", box]);
+      parts.push(["R", box]);
     }
     const ts = card._timerScript();
     if (stateObj(h, ts)) {
       const k3 = ce("div", "k3");
       for (const [m, t] of [[15, "15 min"], [30, "30 min"], [60, "1 h"]]) k3.append(key(t, null, () => jamCall(card, card._hass, "script", "turn_on", {entity_id: ts, variables: {entity_id: c.entity, minutes: m}}), {key: "t" + m}));
-      parts.push([kio && hasColor ? "R" : "L", blk("Turn off in", k3)]);
+      parts.push([kio && rightUsed ? "R" : "L", blk("Turn off in", k3)]);
     }
     const autos = (Array.isArray(c.automations) ? c.automations : []).map(x => (typeof x === "string" ? {entity: x} : x)).filter(x => x && /^automation\./.test(x.entity || ""));
     if (autos.length && !kio) {
@@ -2531,10 +2541,15 @@ div.c-rd{cursor:default}
 .c-srt[aria-pressed=true]{background:var(--ckey2);border-color:var(--cink)}
 .c-srt[aria-pressed=true] .c-on{color:var(--cink)}
 /* light pop-up parts */
-.c-wh{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.c-wh .c-k{flex-direction:column;gap:6px;padding:0 0 8px;min-height:72px;font-size:13.5px;overflow:hidden;justify-content:flex-start;min-width:0}
-.c-wh .c-k .c-cc{display:block;width:100%;height:20px;background:var(--c);border-bottom:1px solid var(--cln)}
-.c-wh .c-k small{font:400 12px var(--cmono);color:var(--cdim)}
+/* the Presets block (Isaac's review 2026-12-01): the whites in one row of compact 44px keys (a swatch dot, the name, the
+   kelvin in Plex Mono 12px, one line; a longer config list wraps only where a key would drop under 128px), then your colours */
+.c-prs{gap:10px}
+.c-wh{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:8px}
+.c-wh .c-k{justify-content:flex-start;gap:10px;height:44px;min-height:44px;padding:0 12px;min-width:0;white-space:nowrap}
+.c-wh .c-k .c-wsw{display:block;flex:none;width:12px;height:12px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px var(--cln)}
+.c-wh .c-k .kl{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.c-wh .c-k small{flex:none;margin-left:auto;font:400 12px var(--cmono);color:var(--cdim)}
+.c-tvc{display:inline-flex;align-items:center;gap:10px}
 /* stepless colour sliders: a line with the name and its value (Plex Mono, right), then the full-width track; the track is the
    colour itself (inset in the groove), the cap a tall narrow ink-rimmed thumb that leaves the colour visible; the chip on the
    block's label row shows the result */
@@ -2547,25 +2562,27 @@ div.c-rd{cursor:default}
 .c-hf.c-tone .c-cp{width:18px;top:-5px;bottom:-5px;left:calc((100% - 18px) * var(--vn));border-radius:7px;box-shadow:inset 0 0 0 2px var(--ccap)}
 .c-hf.c-tone .c-cp b{display:none}
 .c-tchip{display:block;width:40px;height:20px;border-radius:6px;background:var(--c,var(--cgroove));border:1px solid var(--cln);flex:none}
-.c-yc{display:flex;gap:8px;flex-wrap:wrap}
+/* your colours: the swatch keys share the row with Save this (44-76px each), so the Presets block stays two rows on a phone
+   and in a kiosk pop-up's column (the Echo's 601px) */
+.c-yc{display:flex;gap:6px;flex-wrap:wrap}
+.c-yc .c-k{flex:1 1 44px;min-width:44px;max-width:76px;padding:8px 6px}
+.c-yc .c-k[data-key=save]{flex:none;max-width:none;padding:8px 12px}
 .c-chips3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .c-chips3 .c-k{padding:8px 6px;font-size:14px}
 .c-swin{width:30px;height:16px;border-radius:4px;background:var(--c);border:1px solid var(--cln);display:block}
 .c-mem{display:grid;grid-template-columns:minmax(0,92px) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
 /* group member chips (2026-12-01): which members the controls change; selected = the pressed key + an accent outline, unselected
-   quiet (no fill, dim name); the dot is the member's colour (a hollow ring off, dashed offline); the power glyph is its own key */
+   quiet (no fill, dim name); the dot is the member's colour (a hollow ring off, dashed offline); at the right edge the member's
+   own paddle (Isaac's review 2026-12-01: the cards' I / O rocker, its tones from .c-rk, shrunk to a 44px square in the chip) */
 .c-msl{display:flex;flex-wrap:wrap;gap:10px;padding:2px}
-.c-mch{display:inline-flex;align-items:stretch;min-height:48px;max-width:100%;min-width:0;border:1px solid var(--cln);border-radius:12px;background:transparent;color:var(--cdim)}
+.c-mch{display:inline-flex;align-items:stretch;min-height:50px;max-width:100%;min-width:0;border:1px solid var(--cln);border-radius:12px;background:transparent;color:var(--cdim)}
 .c-mch.c-msel{background:var(--ckey2);border-color:var(--cink);color:var(--cink);box-shadow:0 0 0 2px var(--macc,var(--cink))}
-.c-mpk{appearance:none;border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;gap:10px;min-height:46px;min-width:0;padding:0 6px 0 14px;font:500 15px/1.15 var(--body);text-align:left;border-radius:11px 0 0 11px}
+.c-mpk{appearance:none;border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;gap:10px;min-height:48px;min-width:0;padding:0 10px 0 14px;font:500 15px/1.15 var(--body);text-align:left;border-radius:11px 0 0 11px}
+.c-rk.c-chp{flex:none;align-self:center;width:44px;height:44px;min-height:0;margin:0 2px 0 0;border-radius:9px;--pd-sym:11px;--pd-sw:4;--pd-ew:2px;--pd-band:3px}
 .c-mnm{overflow-wrap:anywhere;min-width:0}
 .c-mdt{display:block;flex:none;width:14px;height:14px;border-radius:50%;background:var(--c,var(--ccream));box-shadow:inset 0 0 0 1px var(--cln)}
 .c-mdt.c-moff{background:transparent;box-shadow:none;border:2px solid var(--cdim)}
 .c-mdt.c-mdead{background:transparent;box-shadow:none;border:2px dashed var(--cdim)}
-.c-mpw{appearance:none;border:0;border-left:1px solid var(--chair);background:none;cursor:pointer;width:46px;min-height:46px;display:grid;place-items:center;padding:0;flex:none;border-radius:0 11px 11px 0}
-.c-mpw .c-ic{width:17px;height:17px;stroke:var(--cdim);stroke-width:2.4}
-.c-mpw.c-mlit .c-ic{stroke:var(--cokg)}
-.c-mpw:disabled{cursor:default}.c-mpw:disabled .c-ic{stroke-dasharray:3 3}
 .c-mhint{align-self:center;padding:0 4px;font:500 15px/1.2 var(--body);color:var(--cink)}
 .c-nosel{opacity:.4;pointer-events:none}
 .c-ofl{padding:16px;display:grid;gap:12px;justify-items:start;border-style:dashed;background:transparent}
@@ -2629,9 +2646,6 @@ div.c-rd{cursor:default}
 .pop .close::after{content:none}
 .pop .body{gap:16px;padding:2px;--jam-slab:var(--slab);--jam-slab2:var(--slab2)}
 .pop .rule{display:none}
-.pop .c-pwr{appearance:none;cursor:pointer;width:46px;height:46px;border-radius:50%;background:var(--cpl);border:1.5px solid var(--cln);display:grid;place-items:center;flex:none;padding:0}
-.pop .c-pwr .c-ic{width:18px;height:18px;stroke:var(--cdim);stroke-width:2.4;transition:stroke 300ms}
-.pop .c-pwr[aria-pressed=true] .c-ic{stroke:var(--cokg)}
 @media (max-width:600px){.pop .sheet{max-width:none}.pop .sheet > .face{border-radius:22px 22px 0 0;border-width:1px 0 0;max-height:90vh}}
 /* the phone remote (1.1.0, Isaac: "Can the popup for the TV remote be taller? The bottom of the remote is getting cut off"):
    a taller bottom sheet, up to 24px under the top edge (and the notch), so the whole 647px remote shows on a phone; where
@@ -2676,9 +2690,9 @@ div.c-rd{cursor:default}
 .pop.c-cmp.c-kio.c-conf .sheet{max-width:620px}
 .pop.c-cmp.c-kio .stage{align-items:center}
 .pop.c-kio .c-lab{font-size:15px}.pop.c-kio .c-k{font-size:18px;min-height:52px}.pop.c-kio .c-note{font-size:16px}
-.pop.c-kio .c-hf .c-cp b{font-size:16px}.pop.c-kio .c-wh .c-k{font-size:16px;min-height:80px}.pop.c-kio .c-wh .c-k small{font-size:15px}
+.pop.c-kio .c-hf .c-cp b{font-size:16px}.pop.c-kio .c-wh .c-k{font-size:17px;height:52px;min-height:52px}.pop.c-kio .c-wh .c-k small{font-size:15px}.pop.c-kio .c-wh .c-k .c-wsw{width:14px;height:14px}
 .pop.c-kio .c-tl .c-tv{font-size:17px}.pop.c-kio .c-tchip{width:48px;height:24px}
-.pop.c-kio .c-mem{font-size:17px}.pop.c-kio .c-mpk{font-size:17px}.pop.c-kio .c-rk.c-mini{width:64px;height:60px}
+.pop.c-kio .c-mem{font-size:17px}.pop.c-kio .c-mpk{font-size:17px}.pop.c-kio .c-mch{min-height:56px}.pop.c-kio .c-rk.c-chp{width:50px;height:50px;--pd-sym:14px}.pop.c-kio .c-rk.c-mini{width:64px;height:60px}
 .c-kp2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
 .c-kp2 > div{display:grid;gap:16px;align-content:start}
 /* a kiosk light pop-up at phone width (a kiosk dashboard opened on a phone): one column, the body scrolls (two 160px columns

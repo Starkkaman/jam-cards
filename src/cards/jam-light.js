@@ -45,7 +45,9 @@
    Group member selection (2026-12-01, drawn by the Hi-Fi pop-up): _sel / _selIds / _selToggle / _target / _selStates /
    _selModes / _selPct: every member selected = calls to the group; a subset = one call with entity_id = the selected ids;
    none = no call. Colour temperature shows when a selected member's own supported_color_modes has color_temp (else the
-   group's modes).
+   group's modes). Hi-Fi pop-up order (Isaac's review 2026-12-01): member chips (each with its own paddle = that member's
+   turn_on / turn_off), one Presets block (LIGHT_WHITES = 2 compact white keys unless config `whites`, or the WLED presets;
+   your colours), Brightness, Temperature, Colour, "In this group"; no power key in its header (the card keeps its power).
    Edit key in the pop-up header (when it shows whites or your colours): each white gets a pencil (tap = edit: name field +
    kelvin slider within the light's range, saved per HA user via set_user_data key jam_whites = {entity_id: [{name,
    kelvin}, {name, kelvin}]}); each saved colour gets an × (tap = remove from jam_colors); the + is hidden; Done leaves.

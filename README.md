@@ -24,9 +24,11 @@ sheets never scroll.
 **Unreleased**
 
 - jam-light: a group's pop-up opens with a row of member chips (all selected); tap a chip to choose which bulbs the
-  brightness, whites / Temperature and colour controls change (a subset gets one call with the selected bulbs), its power
-  glyph switches just that bulb. Colour temperature is back: the whites and the stepless Temperature slider show on every
-  light or group whose (selected) bulbs support it, colour bulbs included.
+  brightness, whites / Temperature and colour controls change (a subset gets one call with the selected bulbs), its small
+  I / O paddle switches just that bulb. Colour temperature is back: the whites and the stepless Temperature slider show on
+  every light or group whose (selected) bulbs support it, colour bulbs included. The pop-up now opens with one compact
+  Presets block (two whites, Cozy 2200 K and Clean 4000 K, as slim one-row keys, then your colours), then Brightness,
+  Temperature and Colour; its header has no power key any more (the card keeps its own).
 
 **1.4.0: jam-humidifier.** A dehumidifier / humidifier card drawn like the jam-fan purifier: room humidity readout,
 target − / + (drag), mode keys plus an optional Continuous switch, fan Low / Mid / High, a red "Tank full" band and a fault band.
@@ -302,10 +304,17 @@ on a saved colour to remove it; **Done** to finish. Edited whites are saved per 
 
 Stepless colour (Hi-Fi pop-up, 1.0.0): a light with a colour mode (hs, xy, rgb, rgbw, rgbww; groups and WLED included) gets
 **Hue** (0–360°, the track is the spectrum) and **Saturation** (0–100 %, white to the hue) sliders, full width in the Colour
-block (they replaced the 12-swatch strip), each with its name and value (Plex Mono) on a line above and a chip showing the result; a light with colour temperature only gets a stepless
-**Temperature** slider (the light's min / max kelvin) under its whites. Drag or use the keys (hue / saturation: arrows ±1,
+block (they replaced the 12-swatch strip), each with its name and value (Plex Mono) on a line above and a chip showing the result; every light
+with colour temperature (colour bulbs and groups included) gets a stepless **Temperature** slider (the light's min / max
+kelvin). Drag or use the keys (hue / saturation: arrows ±1,
 Page ±10, Home / End; temperature: ±50 / ±500 K); the light follows at most every 300 ms while dragging and once more on
 release (`light.turn_on` with `hs_color` / `color_temp_kelvin`, which also turns a light that is off on).
+
+The Hi-Fi pop-up, top to bottom: a group's member chips (tap a chip to choose which bulbs the controls change; its small
+I / O paddle switches just that bulb), **Presets** (the two whites as slim keys: a swatch dot, the name and the kelvin, or
+the WLED presets; then your colours and Save this), **Brightness**, **Temperature**, **Colour**, "In this group" (every
+bulb's own brightness and paddle) and Turn off in. There is no power key in its header: the card's own power switches the
+light or the whole group.
 ```yaml
 type: custom:jam-light
 entity: light.living_room
