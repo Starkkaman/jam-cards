@@ -1538,7 +1538,7 @@ function jamNowMedia(hass, src) {
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
+  const CM_NAMES = new Set("msl mch msel mpk mdt moff mdead mnm mpw mlit mhint nosel cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -1925,12 +1925,57 @@ function jamNowMedia(hass, src) {
     // the saved colours arrive from the user data a moment later: refill once they are in
     if (typeof LIGHT_COLORS_LOAD !== "undefined" && LIGHT_COLORS_LOAD) LIGHT_COLORS_LOAD.then(() => Promise.resolve().then(() => fillPop(card)));
     const pwr = ce("button", "pwr"); pwr.type = "button"; pwr.dataset.key = "power"; pwr.append(ic("pwr"));
-    pwr.addEventListener("click", () => card._power());
-    popup(card, {kicker: [card._memberIds(stateObj(h, c.entity)).length ? "Group" : c.preset_entity ? "WLED" : "", c.kicker || card._area()].filter(Boolean).join(" · ") || "Light",
+    pwr.addEventListener("click", () => card._power()); // group-wide, whatever is selected
+    card._selReset(); // a group's pop-up opens with every member selected (never saved)
+    popup(card, {kicker: lightKick(card, stateObj(h, c.entity)),
       title: name, keys: [pwr], kiosk: c.size === "kiosk", refresh: () => {
         const s = stateObj(card._hass, c.entity), on = !!s && s.state === "on";
         pwr.setAttribute("aria-pressed", String(on)); pwr.setAttribute("aria-label", `${name} power, ${on ? "On" : "Off"}`);
-      }, fill: body => lightPopBody(card, body)});
+      }, fill: (body, api) => lightPopBody(card, body, api), onClose: () => card._selReset()});
+  }
+  /* The light pop-up's kicker: WLED / the place for a single light; the place + "All N lights" / "K of N selected" for a group. */
+  function lightKick(card, s) {
+    const c = card._config, ids = card._memberIds(s), place = c.kicker || card._area();
+    if (!ids.length) return [c.preset_entity ? "WLED" : "", place].filter(Boolean).join(" · ") || "Light";
+    const k = card._selIds(s).length, n = ids.length;
+    return [place, k === n ? (n === 1 ? "1 light" : `All ${n} lights`) : `${k} of ${n} selected`].filter(Boolean).join(" · ");
+  }
+  /* A member's name without the group's name in front ("Living room Floor Lamp" in "Living room" -> "Floor Lamp"). */
+  function memName(card, id) {
+    const h = card._hass, g = friendly(h, card._config.entity) || "";
+    return friendly(h, id).replace(new RegExp("^" + g.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+", "i"), "");
+  }
+  /* Group member chips (2026-12-01): one per member; the colour dot (a hollow ring off, dashed offline) and the name select it
+     for the brightness / white / colour controls; the power glyph at its right edge switches just that member. */
+  function memberChips(card, s) {
+    const c = card._config, h = card._hass, ids = card._memberIds(s), sel = new Set(card._selIds(s));
+    const row = ce("div", "msl"); row.setAttribute("role", "group"); row.setAttribute("aria-label", "Lights the controls change");
+    const acc = c.accent && card._body ? getComputedStyle(card._body).getPropertyValue("--acc").trim() : "";
+    if (acc) row.style.setProperty("--macc", acc); // the outline: the card's accent when its config sets one, else the ink
+    for (const id of ids) {
+      const m = stateObj(h, id), mOff = dead(m), mOn = !mOff && m.state === "on", picked = sel.has(id), nm = memName(card, id);
+      const chip = ce("div", "mch" + (picked ? " msel" : ""));
+      const pk = ce("button", "mpk"); pk.type = "button"; pk.dataset.key = "ms:" + id;
+      pk.setAttribute("aria-pressed", String(picked)); pk.setAttribute("aria-label", `${nm}, ${mOff ? "offline" : mOn ? "on" : "off"}: change with the controls`);
+      const dot = ce("i", "mdt" + (mOff ? " mdead" : mOn ? "" : " moff")); dot.setAttribute("aria-hidden", "true");
+      if (mOn) dot.style.setProperty("--c", cssRgb(lampRgb(m)));
+      pk.append(dot, ce("span", "mnm", nm));
+      pk.addEventListener("click", e => {
+        e.stopPropagation();
+        card._selToggle(id, stateObj(card._hass, c.entity)); card._cmHs = card._cmCt = null; // the sliders follow the new selection
+        fillPop(card);
+      });
+      const pw = ce("button", "mpw" + (mOn ? " mlit" : "")); pw.type = "button"; pw.dataset.key = "mp:" + id; pw.append(ic("pwr"));
+      if (mOff) { pw.disabled = true; pw.setAttribute("aria-label", `${nm} power, Offline`); }
+      else { pw.setAttribute("aria-pressed", String(mOn)); pw.setAttribute("aria-label", `${nm} power, ${mOn ? "On" : "Off"}`); }
+      pw.addEventListener("click", e => {
+        e.stopPropagation();
+        const cur = stateObj(card._hass, id); if (dead(cur)) return;
+        jamCall(card, card._hass, "light", cur.state === "on" ? "turn_off" : "turn_on", {entity_id: id});
+      });
+      chip.append(pk, pw); row.append(chip);
+    }
+    return row;
   }
   function hueOf(rgb) {
     const [r, g, b] = rgb.map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
@@ -2011,19 +2056,50 @@ function jamNowMedia(hass, src) {
     return {box, chip};
   }
   const labChip = (name, chip) => { const hd = ce("div", "bh"); hd.append(lab(name), chip); return hd; };
-  function lightPopBody(card, body) {
+  /* Selection maths for the pop-up (a single light = a selection of one): the kelvin every selected member that is on shows
+     (null unless they all match), the colour they all show (null unless they all match), the kelvin range they share. */
+  function selKelvin(ons) {
+    const ks = ons.map(m => (m.attributes.color_mode === "color_temp" ? Number(m.attributes.color_temp_kelvin) : NaN));
+    return ks.length && ks.every(k => k > 0 && Math.abs(k - ks[0]) <= 60) ? ks[0] : null;
+  }
+  function selColour(ons) {
+    const cs = ons.map(m => (["color_temp", "white"].includes(m.attributes.color_mode) ? null : fullRgb(lightRgb(m))));
+    return cs.length && cs.every(x => x && Math.hypot(...x.map((v, j) => v - cs[0][j])) < 20) ? cs[0] : null;
+  }
+  function selRange(sts, a) {
+    const rng = (k, f) => { const v = sts.map(m => Number((m.attributes || {})[k])).filter(x => x > 0); return v.length ? f(...v) : Number(a[k]) || 0; };
+    const lo = rng("min_color_temp_kelvin", Math.max) || 2000, hi = rng("max_color_temp_kelvin", Math.min) || 6500;
+    return hi > lo ? [lo, hi] : [Number(a.min_color_temp_kelvin) || 2000, Number(a.max_color_temp_kelvin) || 6500];
+  }
+  function lightPopBody(card, body, api) {
     const c = card._config, h = card._hass, s = stateObj(h, c.entity), kio = c.size === "kiosk";
     if (dead(s)) { body.append(ce("span", "note", OFFLINE)); return; }
-    const a = s.attributes, on = s.state === "on", col = cssRgb(lampRgb(s)), modes = lightModes(s);
-    const set = data => jamCall(card, card._hass, "light", "turn_on", {entity_id: c.entity, ...data});
+    // Group member selection (2026-12-01): every control below but power acts on the selected members only.
+    const ids = card._memberIds(s), grp = ids.length > 0, sel = card._selIds(s), none = grp && !sel.length, all = !grp || sel.length === ids.length;
+    if (api) { const kk = api.face.querySelector(".kick"); if (kk) kk.textContent = lightKick(card, s); }
+    const a = s.attributes, sts = card._selStates(s), ons = sts.filter(m => m.state === "on"), on = ons.length > 0, modes = card._selModes(s);
+    const gcol = cssRgb(lampRgb(s)), col = all ? gcol : cssRgb(ons.length ? lampRgb(ons[0]) : null);
+    const target = () => card._target(stateObj(card._hass, c.entity)); // null with nothing selected: no call
+    const set = data => { const t = target(); if (t) jamCall(card, card._hass, "light", "turn_on", {entity_id: t, ...data}); };
+    const setPct = v => { const t = target(); if (t) card._setPct(t, v); };
     const pick = data => { card._cmHs = card._cmCt = null; set(data); }; // a swatch: the sliders follow the state again
-    const parts = [], hasColor = c.show_color ?? modes.some(m => ["hs", "xy", "rgb", "rgbw", "rgbww"].includes(m));
-    if (c.show_brightness !== false && lightDims(s)) parts.push(["L", blk("Brightness", fader({card, orient: "h", value: on ? lightPct(s) : 0, lit: on, color: col, cls: "big",
-      label: "Brightness", live: v => card._setPct(c.entity, v), commit: v => card._setPct(c.entity, v)}))]);
+    // with nothing selected the controls dim and take no input (inert) under the hint
+    const aim = n => { if (none) { n.classList.add(C("nosel")); n.setAttribute("aria-disabled", "true"); n.inert = true; } return n; };
+    const parts = [];
+    // the member chips (and the hint) open the pop-up under the title; kiosk: at the top of the left column, so the two
+    // columns still fit the Echo's 601px
+    if (grp) {
+      const row = memberChips(card, s);
+      if (none) row.append(ce("span", "mhint", "Pick a light above")); // in the chips' row: beside the last chip where it fits
+      parts.push(["L", row]);
+    }
+    const hasColor =c.show_color ?? modes.some(m => ["hs", "xy", "rgb", "rgbw", "rgbww"].includes(m));
+    if (c.show_brightness !== false && lightDims(s)) parts.push(["L", aim(blk("Brightness", fader({card, orient: "h", value: card._selPct(s), lit: on, color: col, cls: "big",
+      label: "Brightness", live: setPct, commit: setPct})))]);
     if (!c.preset_entity && (c.show_color_temp ?? modes.includes("color_temp"))) {
-      const lo = Number(a.min_color_temp_kelvin) || 2000, hi = Number(a.max_color_temp_kelvin) || 6500;
+      const [lo, hi] = selRange(none ? ids.map(id => stateObj(h, id)).filter(Boolean) : sts, a);
       const list = Array.isArray(c.whites) && c.whites.length ? c.whites : [{name: "Cozy", kelvin: 2200}, {name: "Warm", kelvin: 2700}, {name: "Neutral", kelvin: 3500}, {name: "Clean", kelvin: 4000}, {name: "Daylight", kelvin: 5000}];
-      const cur = on && a.color_mode === "color_temp" ? Number(a.color_temp_kelvin) : null;
+      const cur = selKelvin(ons);
       const wh = ce("div", "wh");
       for (const w of list) {
         const k = Math.max(lo, Math.min(hi, Number(w.kelvin) || 2700));
@@ -2032,8 +2108,12 @@ function jamNowMedia(hass, src) {
         btn.prepend(cc); btn.append(ce("span", "kl", w.name), ce("small", "num", `${k} K`));
         wh.append(btn);
       }
-      if (!hasColor && hi > lo) { const t = ctSlider(card, s, set, lo, hi); parts.push(["L", blk(labChip("White", t.chip), wh, t.box)]); }
-      else parts.push(["L", blk("White", wh)]);
+      // 2026-12-01: the kelvin slider shows with the colour sliders too (85817aa kept it to colour-temperature-only lights,
+      // so every colour + white bulb and group lost its stepless temperature)
+      if (hi > lo) {
+        const t = ctSlider(card, {state: cur != null ? "on" : "off", attributes: {color_temp_kelvin: cur}}, set, lo, hi);
+        parts.push(["L", aim(blk(labChip("White", t.chip), wh, t.box))]);
+      } else parts.push(["L", aim(blk("White", wh))]);
     }
     const ps = c.preset_entity && stateObj(h, c.preset_entity);
     if (ps && !dead({state: ps.state === "unknown" ? "x" : ps.state}) && Array.isArray(ps.attributes.options)) {
@@ -2044,30 +2124,33 @@ function jamNowMedia(hass, src) {
       parts.push(["L", blk("Presets", g)]);
     }
     if (hasColor) {
-      const cur = on && !["color_temp", "white"].includes(a.color_mode) ? fullRgb(lightRgb(s)) : null;
+      const cur = selColour(ons);
       // Isaac 2026-11-08: "The hue should replace the color slider. And they should both be the same width as the color slider."
-      const t = toneSliders(card, s, set);
-      parts.push(["R", blk(labChip("Colour", t.chip), t.box)]);
+      // the sliders start from the first selected member that is on in a colour mode (the light itself when it is one light)
+      const crep = ons.find(m => !["color_temp", "white"].includes(m.attributes.color_mode)) || ons[0] || sts[0] || s;
+      const t = toneSliders(card, crep, set);
+      parts.push(["R", aim(blk(labChip("Colour", t.chip), t.box))]);
       const yc = ce("div", "yc"), saved = (typeof LIGHT_COLORS !== "undefined" && LIGHT_COLORS) || [];
       saved.slice(-4).forEach((rgb, i) => {
         const sw = ce("i", "swin"); sw.style.setProperty("--c", rgbCss(guard(fullRgb(rgb) || rgb)));
         const k = key("", null, () => pick({rgb_color: rgb.slice(0, 3)}), {aria: "Your colour " + (i + 1), key: "y" + i, pressed: !!cur && Math.hypot(...cur.map((v, j) => v - (fullRgb(rgb) || rgb)[j])) < 20});
         k.prepend(sw); yc.append(k);
       });
-      const save = key("Save this", "plus", () => { const x = fullRgb(lightRgb(stateObj(card._hass, c.entity))); if (x) { card._saveColor(x); fillPop(card); } }, {key: "save", disabled: !cur});
+      const save = key("Save this", "plus", () => { if (cur) { card._saveColor(cur); fillPop(card); } }, {key: "save", disabled: !cur}); // the colour the selection shows
       yc.append(save);
-      parts.push(["R", blk("Your colours", yc)]);
+      parts.push(["R", aim(blk("Your colours", yc))]);
     }
-    const ids = card._memberIds(s);
-    if (c.show_members !== false && ids.length) {
+    // kiosk: the member chips stand in for this block (pick one, then Brightness; its power glyph), so the pop-up still fits
+    // the Echo's 601px without scrolling
+    if (c.show_members !== false && ids.length && !kio) {
       const box = blk("In this group");
       for (const id of ids) {
-        const m = stateObj(h, id), mOff = dead(m), mOn = !mOff && m.state === "on", mn = friendly(h, id).replace(new RegExp("^" + (friendly(h, c.entity) || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+", "i"), "");
+        const m = stateObj(h, id), mOff = dead(m), mOn = !mOff && m.state === "on", mn = memName(card, id);
         const row = ce("div", "mem");
         row.append(ce("span", "mn", mn));
-        row.append(fader({card, orient: "h", value: mOn ? lightPct(m) : 0, lit: mOn, color: col, cls: "sm quiet", label: mn + " brightness", disabled: mOff,
+        row.append(fader({card, orient: "h", value: mOn ? lightPct(m) : 0, lit: mOn, color: gcol, cls: "sm quiet", label: mn + " brightness", disabled: mOff,
           live: v => card._setPct(id, v), commit: v => card._setPct(id, v)}));
-        const mini = rocker(card, body, {name: mn, on: mOn, offline: mOff, color: col, onToggle: () => jamCall(card, card._hass, "light", mOn ? "turn_off" : "turn_on", {entity_id: id})});
+        const mini = rocker(card, body, {name: mn, on: mOn, offline: mOff, color: gcol, onToggle: () => jamCall(card, card._hass, "light", mOn ? "turn_off" : "turn_on", {entity_id: id})});
         mini.classList.add(C("mini"));
         row.append(mini);
         box.append(row);
@@ -3985,6 +4068,22 @@ div.c-rd{cursor:default}
 .c-chips3 .c-k{padding:8px 6px;font-size:14px}
 .c-swin{width:30px;height:16px;border-radius:4px;background:var(--c);border:1px solid var(--cln);display:block}
 .c-mem{display:grid;grid-template-columns:minmax(0,92px) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+/* group member chips (2026-12-01): which members the controls change; selected = the pressed key + an accent outline, unselected
+   quiet (no fill, dim name); the dot is the member's colour (a hollow ring off, dashed offline); the power glyph is its own key */
+.c-msl{display:flex;flex-wrap:wrap;gap:10px;padding:2px}
+.c-mch{display:inline-flex;align-items:stretch;min-height:48px;max-width:100%;min-width:0;border:1px solid var(--cln);border-radius:12px;background:transparent;color:var(--cdim)}
+.c-mch.c-msel{background:var(--ckey2);border-color:var(--cink);color:var(--cink);box-shadow:0 0 0 2px var(--macc,var(--cink))}
+.c-mpk{appearance:none;border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;gap:10px;min-height:46px;min-width:0;padding:0 6px 0 14px;font:500 15px/1.15 var(--body);text-align:left;border-radius:11px 0 0 11px}
+.c-mnm{overflow-wrap:anywhere;min-width:0}
+.c-mdt{display:block;flex:none;width:14px;height:14px;border-radius:50%;background:var(--c,var(--ccream));box-shadow:inset 0 0 0 1px var(--cln)}
+.c-mdt.c-moff{background:transparent;box-shadow:none;border:2px solid var(--cdim)}
+.c-mdt.c-mdead{background:transparent;box-shadow:none;border:2px dashed var(--cdim)}
+.c-mpw{appearance:none;border:0;border-left:1px solid var(--chair);background:none;cursor:pointer;width:46px;min-height:46px;display:grid;place-items:center;padding:0;flex:none;border-radius:0 11px 11px 0}
+.c-mpw .c-ic{width:17px;height:17px;stroke:var(--cdim);stroke-width:2.4}
+.c-mpw.c-mlit .c-ic{stroke:var(--cokg)}
+.c-mpw:disabled{cursor:default}.c-mpw:disabled .c-ic{stroke-dasharray:3 3}
+.c-mhint{align-self:center;padding:0 4px;font:500 15px/1.2 var(--body);color:var(--cink)}
+.c-nosel{opacity:.4;pointer-events:none}
 .c-ofl{padding:16px;display:grid;gap:12px;justify-items:start;border-style:dashed;background:transparent}
 .c-conf{padding:16px;display:grid;gap:14px}
 .c-kalloff{display:grid;gap:10px;align-content:center;padding:16px;height:100%}
@@ -4095,7 +4194,7 @@ div.c-rd{cursor:default}
 .pop.c-kio .c-lab{font-size:15px}.pop.c-kio .c-k{font-size:18px;min-height:52px}.pop.c-kio .c-note{font-size:16px}
 .pop.c-kio .c-hf .c-cp b{font-size:16px}.pop.c-kio .c-wh .c-k{font-size:16px;min-height:80px}.pop.c-kio .c-wh .c-k small{font-size:15px}
 .pop.c-kio .c-tl .c-tv{font-size:17px}.pop.c-kio .c-tchip{width:48px;height:24px}
-.pop.c-kio .c-mem{font-size:17px}.pop.c-kio .c-rk.c-mini{width:64px;height:60px}
+.pop.c-kio .c-mem{font-size:17px}.pop.c-kio .c-mpk{font-size:17px}.pop.c-kio .c-rk.c-mini{width:64px;height:60px}
 .c-kp2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
 .c-kp2 > div{display:grid;gap:16px;align-content:start}
 /* a kiosk light pop-up at phone width (a kiosk dashboard opened on a phone): one column, the body scrolls (two 160px columns
@@ -7358,6 +7457,10 @@ register("jam-kiosk", JamKioskHome, "Jam Kiosk", "Kiosk home screen: huge clock 
    Pop-up (openSheet in core): 72px brightness bar, whites or preset cards, hue strip (12 bands, hs_color [hue, 90]),
    "Your colours" (per HA user: frontend/get_user_data + set_user_data key jam_colors, max 12; in memory if that fails),
    group members (attributes.entity_id), off-timer 15/30/60 min (script.turn_on with variables {entity_id, minutes}).
+   Group member selection (2026-12-01, drawn by the Hi-Fi pop-up): _sel / _selIds / _selToggle / _target / _selStates /
+   _selModes / _selPct: every member selected = calls to the group; a subset = one call with entity_id = the selected ids;
+   none = no call. Colour temperature shows when a selected member's own supported_color_modes has color_temp (else the
+   group's modes).
    Edit key in the pop-up header (when it shows whites or your colours): each white gets a pencil (tap = edit: name field +
    kelvin slider within the light's range, saved per HA user via set_user_data key jam_whites = {entity_id: [{name,
    kelvin}, {name, kelvin}]}); each saved colour gets an × (tap = remove from jam_colors); the + is hidden; Done leaves.
@@ -7514,6 +7617,44 @@ class JamLight extends JamBase {
   _timerScript() { return this._config.timer_script || LIGHT_TIMER_SCRIPT; }
   _name() { return this._config.name || friendly(this._hass, this._config.entity); }
   _memberIds(s) { const ids = s && s.attributes.entity_id; return Array.isArray(ids) ? ids : []; }
+  /* Group member selection (pop-up, 2026-12-01): which members the brightness, whites / kelvin and colour controls act on.
+     _sel = null (every member) or a Set of member ids; the pop-up resets it to null each time it opens (never saved). */
+  _selReset() { this._sel = null; }
+  _selIds(s) { const ids = this._memberIds(s); return this._sel ? ids.filter(id => this._sel.has(id)) : ids.slice(); }
+  _selToggle(id, s) {
+    const ids = this._memberIds(s), cur = new Set(this._selIds(s));
+    if (cur.has(id)) cur.delete(id); else cur.add(id);
+    this._sel = ids.every(x => cur.has(x)) ? null : cur;
+  }
+  /* Service target: the light itself (a single light, or a group with every member selected), the selected member ids
+     (a list, one call) for a subset, null with nothing selected. */
+  _target(s) {
+    const ids = this._memberIds(s);
+    if (!ids.length) return this._config.entity;
+    const sel = this._selIds(s);
+    if (!sel.length) return null;
+    return sel.length === ids.length ? this._config.entity : sel;
+  }
+  /* The states the pop-up reads its values from: the selected members hass knows (a group), else the light itself. */
+  _selStates(s) {
+    if (!this._memberIds(s).length) return s ? [s] : [];
+    const got = this._selIds(s).map(id => stateObj(this._hass, id)).filter(Boolean);
+    return got.length ? got : this._sel ? [] : [s];
+  }
+  /* Colour modes of the selection: the selected members' own supported_color_modes where hass has them (a group may report
+     modes its members do not have), else the group's. Nothing selected: every member's (the dimmed controls stay put). */
+  _selModes(s) {
+    const ids = this._memberIds(s);
+    if (!ids.length) return lightModes(s);
+    const sel = this._selIds(s);
+    const known = (sel.length ? sel : ids).map(id => lightModes(stateObj(this._hass, id))).filter(m => m.length);
+    return known.length ? [...new Set([].concat(...known))] : lightModes(s);
+  }
+  /* Brightness of the selection: the average of the selected members that are on (0 when none is). */
+  _selPct(s) {
+    const on = this._selStates(s).filter(m => m && m.state === "on");
+    return on.length ? Math.round(on.reduce((t, m) => t + lightPct(m), 0) / on.length) : 0;
+  }
   /* Sub line. card: "K of N on" while only some members are on; the pop-up kicker always says "Group · N bulbs". */
   _sub(s, card) {
     const ids = this._memberIds(s);
@@ -7869,7 +8010,7 @@ class JamLight extends JamBase {
   }
   _hasWhites(s) {
     const c = this._config;
-    return !c.preset_entity && !!(c.show_color_temp ?? lightModes(s).includes("color_temp"));
+    return !c.preset_entity && !!(c.show_color_temp ?? this._selModes(s).includes("color_temp"));
   }
   _hasColors(s) { const c = this._config; return !!(c.show_color ?? lightModes(s).some(m => COLOR_MODES.includes(m))); }
   /* Per-user data (frontend/get_user_data): jam_colors (saved colours) and jam_whites (edited whites), loaded once per page. */

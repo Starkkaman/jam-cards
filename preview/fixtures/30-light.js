@@ -38,6 +38,29 @@ jamPreview.add({
     st("light.night", "on", {friendly_name: "Night light", supported_color_modes: ["hs"], color_mode: "hs", brightness: 60, rgb_color: [0, 0, 255]}),
     st("light.bedside", "on", {friendly_name: "Bedside", supported_color_modes: ["hs", "color_temp"], color_mode: "hs", brightness: 230, rgb_color: [255, 100, 180],
       min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500}),
+    // 2026-12-01, group member selection (states only; preview/checks/99-hifi-light-group.js opens them on scratch cards):
+    // gs_sconces = 2 members on at the same white; the group reports xy only (groups can disagree with their members), the
+    // members color_temp + xy, so the whites must come from the members. gs_stove = 1 on (hs) + 1 off. gs_hall = 1 on +
+    // 1 unavailable. gs_lamp = a single light in hs mode that also has color_temp (the whites + kelvin slider must show).
+    st("light.gs_sconces", "on", {friendly_name: "Sconces", entity_id: ["light.gs_sconce_l", "light.gs_sconce_r"], supported_color_modes: ["xy"],
+      color_mode: "xy", brightness: 128, rgb_color: [255, 196, 137], xy_color: [0.46, 0.41], hs_color: [30, 46]}),
+    st("light.gs_sconce_l", "on", {friendly_name: "Sconces Left", supported_color_modes: ["color_temp", "xy"], color_mode: "color_temp", brightness: 102,
+      color_temp_kelvin: 2700, min_color_temp_kelvin: 2202, max_color_temp_kelvin: 6535, rgb_color: [255, 167, 87]}),
+    st("light.gs_sconce_r", "on", {friendly_name: "Sconces Right", supported_color_modes: ["color_temp", "xy"], color_mode: "color_temp", brightness: 153,
+      color_temp_kelvin: 2700, min_color_temp_kelvin: 2000, max_color_temp_kelvin: 6000, rgb_color: [255, 167, 87]}),
+    st("light.gs_stove", "on", {friendly_name: "Stove pair", entity_id: ["light.gs_stove_1", "light.gs_stove_2"], supported_color_modes: ["color_temp", "hs"],
+      color_mode: "hs", brightness: 204, hs_color: [12, 80], rgb_color: [255, 85, 51], min_color_temp_kelvin: 2000, max_color_temp_kelvin: 6500}),
+    st("light.gs_stove_1", "on", {friendly_name: "Stove pair 1", supported_color_modes: ["color_temp", "hs"], color_mode: "hs", brightness: 204,
+      hs_color: [12, 80], rgb_color: [255, 85, 51], min_color_temp_kelvin: 2000, max_color_temp_kelvin: 6500}),
+    st("light.gs_stove_2", "off", {friendly_name: "Stove pair 2", supported_color_modes: ["color_temp", "hs"], color_mode: null, brightness: null,
+      min_color_temp_kelvin: 2000, max_color_temp_kelvin: 6500}),
+    st("light.gs_hall", "on", {friendly_name: "Hall pair", entity_id: ["light.gs_hall_1", "light.gs_hall_2"], supported_color_modes: ["color_temp"],
+      color_mode: "color_temp", brightness: 76, color_temp_kelvin: 4000, min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500}),
+    st("light.gs_hall_1", "on", {friendly_name: "Hall pair 1", supported_color_modes: ["color_temp"], color_mode: "color_temp", brightness: 76,
+      color_temp_kelvin: 4000, min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500}),
+    st("light.gs_hall_2", "unavailable", {friendly_name: "Hall pair 2", supported_color_modes: ["color_temp"]}),
+    st("light.gs_lamp", "on", {friendly_name: "Reading lamp", supported_color_modes: ["color_temp", "hs"], color_mode: "hs", brightness: 178,
+      hs_color: [200, 70], rgb_color: [77, 190, 255], color_temp_kelvin: null, min_color_temp_kelvin: 2000, max_color_temp_kelvin: 6500}),
     // Used by preview/fixtures/60-house.js (jam-scenes current_entity) and the jam-popup below.
     st("input_select.light_scenes", "Movie Time", {friendly_name: "Light Scenes", options: ["Normal", "Movie Time", "Vibes"]}),
   ],

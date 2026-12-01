@@ -21,6 +21,13 @@ sheets never scroll.
    (the kiosks) switches with the sun whatever its own dark setting; whoever picks **Hi-Fi** in their profile keeps following
    their own device.
 
+**Unreleased**
+
+- jam-light: a group's pop-up opens with a row of member chips (all selected); tap a chip to choose which bulbs the
+  brightness, whites / Temperature and colour controls change (a subset gets one call with the selected bulbs), its power
+  glyph switches just that bulb. Colour temperature is back: the whites and the stepless Temperature slider show on every
+  light or group whose (selected) bulbs support it, colour bulbs included.
+
 **1.4.0: jam-humidifier.** A dehumidifier / humidifier card drawn like the jam-fan purifier: room humidity readout,
 target − / + (drag), mode keys plus an optional Continuous switch, fan Low / Mid / High, a red "Tank full" band and a fault band.
 

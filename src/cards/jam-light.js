@@ -42,6 +42,10 @@
    Pop-up (openSheet in core): 72px brightness bar, whites or preset cards, hue strip (12 bands, hs_color [hue, 90]),
    "Your colours" (per HA user: frontend/get_user_data + set_user_data key jam_colors, max 12; in memory if that fails),
    group members (attributes.entity_id), off-timer 15/30/60 min (script.turn_on with variables {entity_id, minutes}).
+   Group member selection (2026-12-01, drawn by the Hi-Fi pop-up): _sel / _selIds / _selToggle / _target / _selStates /
+   _selModes / _selPct: every member selected = calls to the group; a subset = one call with entity_id = the selected ids;
+   none = no call. Colour temperature shows when a selected member's own supported_color_modes has color_temp (else the
+   group's modes).
    Edit key in the pop-up header (when it shows whites or your colours): each white gets a pencil (tap = edit: name field +
    kelvin slider within the light's range, saved per HA user via set_user_data key jam_whites = {entity_id: [{name,
    kelvin}, {name, kelvin}]}); each saved colour gets an × (tap = remove from jam_colors); the + is hidden; Done leaves.
@@ -198,6 +202,44 @@ class JamLight extends JamBase {
   _timerScript() { return this._config.timer_script || LIGHT_TIMER_SCRIPT; }
   _name() { return this._config.name || friendly(this._hass, this._config.entity); }
   _memberIds(s) { const ids = s && s.attributes.entity_id; return Array.isArray(ids) ? ids : []; }
+  /* Group member selection (pop-up, 2026-12-01): which members the brightness, whites / kelvin and colour controls act on.
+     _sel = null (every member) or a Set of member ids; the pop-up resets it to null each time it opens (never saved). */
+  _selReset() { this._sel = null; }
+  _selIds(s) { const ids = this._memberIds(s); return this._sel ? ids.filter(id => this._sel.has(id)) : ids.slice(); }
+  _selToggle(id, s) {
+    const ids = this._memberIds(s), cur = new Set(this._selIds(s));
+    if (cur.has(id)) cur.delete(id); else cur.add(id);
+    this._sel = ids.every(x => cur.has(x)) ? null : cur;
+  }
+  /* Service target: the light itself (a single light, or a group with every member selected), the selected member ids
+     (a list, one call) for a subset, null with nothing selected. */
+  _target(s) {
+    const ids = this._memberIds(s);
+    if (!ids.length) return this._config.entity;
+    const sel = this._selIds(s);
+    if (!sel.length) return null;
+    return sel.length === ids.length ? this._config.entity : sel;
+  }
+  /* The states the pop-up reads its values from: the selected members hass knows (a group), else the light itself. */
+  _selStates(s) {
+    if (!this._memberIds(s).length) return s ? [s] : [];
+    const got = this._selIds(s).map(id => stateObj(this._hass, id)).filter(Boolean);
+    return got.length ? got : this._sel ? [] : [s];
+  }
+  /* Colour modes of the selection: the selected members' own supported_color_modes where hass has them (a group may report
+     modes its members do not have), else the group's. Nothing selected: every member's (the dimmed controls stay put). */
+  _selModes(s) {
+    const ids = this._memberIds(s);
+    if (!ids.length) return lightModes(s);
+    const sel = this._selIds(s);
+    const known = (sel.length ? sel : ids).map(id => lightModes(stateObj(this._hass, id))).filter(m => m.length);
+    return known.length ? [...new Set([].concat(...known))] : lightModes(s);
+  }
+  /* Brightness of the selection: the average of the selected members that are on (0 when none is). */
+  _selPct(s) {
+    const on = this._selStates(s).filter(m => m && m.state === "on");
+    return on.length ? Math.round(on.reduce((t, m) => t + lightPct(m), 0) / on.length) : 0;
+  }
   /* Sub line. card: "K of N on" while only some members are on; the pop-up kicker always says "Group · N bulbs". */
   _sub(s, card) {
     const ids = this._memberIds(s);
@@ -553,7 +595,7 @@ class JamLight extends JamBase {
   }
   _hasWhites(s) {
     const c = this._config;
-    return !c.preset_entity && !!(c.show_color_temp ?? lightModes(s).includes("color_temp"));
+    return !c.preset_entity && !!(c.show_color_temp ?? this._selModes(s).includes("color_temp"));
   }
   _hasColors(s) { const c = this._config; return !!(c.show_color ?? lightModes(s).some(m => COLOR_MODES.includes(m))); }
   /* Per-user data (frontend/get_user_data): jam_colors (saved colours) and jam_whites (edited whites), loaded once per page. */
