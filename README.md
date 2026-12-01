@@ -29,6 +29,10 @@ sheets never scroll.
   every light or group whose (selected) bulbs support it, colour bulbs included. The pop-up now opens with one compact
   Presets block (two whites, Cozy 2200 K and Clean 4000 K, as slim one-row keys, then your colours), then Brightness,
   Temperature and Colour; its header has no power key any more (the card keeps its own).
+- jam-light on a WLED strip: the pop-up adds **Gradient** (a 44-LED strip preview, three colour stops with a compact
+  picker, the Blend palettes and More palettes) and **Animation** (search, Favourites, every effect, Speed and
+  Intensity); Temperature and Colour fold into a closed "Single colour" row. Gradients need a `rest_command` in Home
+  Assistant (see jam-light).
 
 **1.4.0: jam-humidifier.** A dehumidifier / humidifier card drawn like the jam-fan purifier: room humidity readout,
 target − / + (drag), mode keys plus an optional Continuous switch, fan Low / Mid / High, a red "Tank full" band and a fault band.
@@ -315,6 +319,34 @@ I / O paddle switches just that bulb), **Presets** (the two whites as slim keys:
 the WLED presets; then your colours and Save this), **Brightness**, **Temperature**, **Colour**, "In this group" (every
 bulb's own brightness and paddle) and Turn off in. There is no power key in its header: the card's own power switches the
 light or the whole group.
+
+**WLED strips** (a light of the `wled` integration, or `wled: true`) get a WLED pop-up: Presets (the whites, your colours and
+the WLED presets: `preset_entity` or the strip's own preset select), Brightness, then
+- **Gradient**: the strip drawn as 44 LED dots showing the three colour stops across it; tap Colour 1 / 2 / 3 for a small
+  picker (a hue strip, the whites, your colours: the strip follows at once, the stop is sent on release and at most every
+  300 ms while dragging); **Blend** picks how WLED spreads the stops (Color Gradient, Colors 1&2, Colors Only, Color 1);
+  **More palettes** lists every palette (picked through the strip's palette select).
+- **Animation**: a search field, Favourites (Solid, Breathe, Colorloop, Rainbow, Fire 2012, Twinkle, Aurora, when the strip
+  has them) and every effect (Solid first, the running one pressed; `light.turn_on` with `effect`), then **Speed** and
+  **Intensity** (`number.set_value`). The strip preview shimmers while a moving effect runs (not with reduced motion).
+- **Single colour**: the usual Temperature and Colour sliders, folded away until you open them.
+
+On a kiosk (`size: kiosk`) the pop-up is two columns that fit the screen: Gradient on the left, Animation on the right (the
+effect list scrolls inside). The palette select and the speed / intensity numbers are found on the light's device.
+
+Home Assistant's WLED light only sets colour 1, so the stops and Blend go to WLED's JSON API through a `rest_command` (Home
+Assistant posts it; the card calls `rest_command.wled_json` with `payload` = `{"seg": [{"id": 0, "col": [[r,g,b] x 3],
+"pal": <palette>}]}`). Without it the Gradient block says "Gradients need the WLED command in Home Assistant". Add it to
+`configuration.yaml` (your strip's address) and restart:
+```yaml
+rest_command:
+  wled_json:
+    url: "http://192.168.1.50/json/state"
+    method: post
+    content_type: "application/json"
+    payload: "{{ payload }}"
+```
+HA does not report colours 2 and 3: the pop-up shows the ones this browser last sent.
 ```yaml
 type: custom:jam-light
 entity: light.living_room
@@ -337,6 +369,9 @@ entity: light.living_room
 | `switch_accent` | With `switch: toggle`: the small switch's accent (an accent name, room alias or CSS colour) |
 | `glyph` | Jam Calm: the lamp drawn on the name row (`floor`, `table`, `strip`, `pendant`, `bulb`, `string`, `lantern`; default from the name) |
 | `automations` | Jam Calm: `[automation ids]` or `{entity, name?, accent?}` listed in the light pop-up, each with a small switch (violet: the automations kind) |
+| `wled` | `true`: the WLED pop-up for a light Home Assistant does not list under the WLED integration; `false`: never (default: WLED lights get it) |
+| `wled_command` | The service that posts WLED's JSON state (default `rest_command.wled_json`) |
+| `palette_entity`, `speed_entity`, `intensity_entity` | WLED: the palette `select` and the speed / intensity `number`s (default: found on the light's device) |
 
 A light Home Assistant cannot reach reads "Offline" on a hollow card with a dashed edge (each look draws its own broken form).
 
