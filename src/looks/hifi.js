@@ -603,13 +603,18 @@
     const kio = c.size === "kiosk", kind = jamSwitchKind(id, c.kind), kw = {plug: "plug", climate: "climate", auto: "automation", set: "setting"}[kind];
     jamState(card, off ? "offline" : on ? "on" : "off");
     const root = ce("div", "cm cw lc sc" + (kio ? " kio" : "")); root.dataset.st = off ? "offline" : on ? "on" : "off";
-    root.append(nameRow({glyph: og(devGlyph(c, id, name)), name, word: off ? OFFLINE : `${on ? "On" : "Off"} · ${kw}`, wordCls: off ? "al" : "",
-      open: c.tap_action && c.tap_action.action !== "none" ? () => runAction(card, h, c.tap_action, id) : null}));
+    // a plug with power monitoring (jam-tile, 1.5.0): the live watts in place of the kind, the card opens the plug pop-up
+    const pw = card.localName === "jam-tile" ? jamPlugPower(h, id, c) : null, pop = pw && !c.tap_action ? () => plugPop(card, pw, name) : null;
+    const word = off ? OFFLINE : `${on ? "On" : "Off"} · ${pw ? jamWatts(h, pw.power) || "no power data" : kw}`;
+    root.append(nameRow({glyph: og(devGlyph(c, id, name)), name, word, wordCls: off ? "al" : "",
+      open: c.tap_action && c.tap_action.action !== "none" ? () => runAction(card, h, c.tap_action, id) : pop, label: pop ? `${name}, ${word}: power and history` : null}));
+    if (pop) { root.classList.add(C("plgo")); root.addEventListener("click", pop); } // the card body too (the switch keeps its own tap)
     const row = ce("div", kio ? "swp" : "swrow"); // kiosk: a wall plate as tall as a light card's rocker, the switch in the middle
     row.append(lab("Power"), jamSwitch({on, offline: off, kind, accent: c.accent, big: kio, label: `${name} power`,
       onToggle: () => jamCall(card, card._hass, "homeassistant", "toggle", {entity_id: id}, "toggle", `Couldn't switch ${name}`)}));
     root.append(row);
     b.append(root);
+    if (card._plugLive) card._plugLive(); // an open plug pop-up follows the states
     return true;
   }
   const ONOFF = /^(switch|input_boolean|fan|automation|humidifier)\./;
@@ -690,8 +695,18 @@
     const face = ce("div", "afc"), ro = ce("div", "ro");
     ro.append(seg7(v.room == null ? "--" : String(v.room).slice(-3).padStart(2, " "), v.room == null ? "Room humidity unknown" : `Room ${v.room} %`), ce("span", "u", "Room %"));
     const nm = ce("div", "an"); nm.append(ce("span", "aname", name));
-    nm.append(ce("span", "asub" + (bad ? " al" : ""), bad ? OFFLINE : !on ? "Off" : "Running" + (v.mode ? " · " + lc(v.mode) : "")));
+    const sub = ce("span", "asub" + (bad ? " al" : ""), bad ? OFFLINE : !on ? "Off" : "Running" + (v.mode ? " · " + lc(v.mode) : ""));
+    nm.append(sub);
     asButton(nm, () => moreInfo(card, c.entity)); nm.setAttribute("aria-label", `${name}: details`);
+    if (v.watts) { // power_entity (1.5.0): " · 240 W"; the watts open the plug pop-up of the switch it is measured by
+      sub.append(" · ");
+      if (v.plug) {
+        const wb = ce("button", "plw", v.watts); wb.type = "button"; wb.dataset.key = "plug"; wb.setAttribute("aria-label", `${v.watts}: plug power and history`);
+        wb.addEventListener("click", e => { e.stopPropagation(); plugPop(card, v.plug, friendly(card._hass, v.plug.sw)); });
+        wb.addEventListener("keydown", e => e.stopPropagation()); // Enter / Space are the watts', not the name's
+        sub.append(wb);
+      } else sub.append(ce("span", "num", v.watts));
+    }
     face.append(ro, nm, jamSwitch({on, offline: bad, kind: "climate", accent: c.switch_accent, big: v.kio, label: `${name} power`, onToggle: v.power}));
     root.append(face);
     if (v.tank) {
@@ -717,8 +732,274 @@
     if (v.modes.length) row("Mode", v.modes);
     if (v.fan) row("Fan", v.fan);
     b.append(root);
+    if (card._plugLive) card._plugLive(); // an open plug pop-up follows the states
     return true;
   };
+
+  /* ---------- the plug pop-up (1.5.0): a switch with power monitoring (core jamPlugPower), opened from jam-tile, a
+     jam-switch-list row (motif plugPop) or jam-humidifier's watts. Head: the name, "Plug · <area>", the mini paddle (the
+     only power control: switch.turn_on / turn_off), Close. Hero: the live watts (Jost 300) over a 2-minute strip that grows
+     from state updates while open (seeded from the history's last 2 minutes). History: one ink series with its area, a
+     hairline grid, min / avg / max (time-weighted), the latest point marked, a crosshair with the value and time;
+     1 h / 24 h / 7 d (default 24 h; history/history_during_period, minimal, no attributes; <= 300 points; 60 s per range).
+     Tiles: Today / This month (kWh), Voltage, Current (the ones the device has), and "≈ X kWh/day avg (7 d)" from the daily
+     energy's history. Power sensor unavailable: "No power data" + one line, the history up to when it dropped. The pop-up
+     is built once and painted in place on each state update (card._plugLive), so a crosshair under the finger stays. */
+  for (const n of "plg plgo plw plh plv pln pll plsk plhd plseg plch plar plln plgd plgl pldot plx pltip plax plmm plnd plst plt pltv plavg plhist".split(" ")) CM_NAMES.add(n);
+  const PLUG_RANGES = [[1, "1 h"], [24, "24 h"], [168, "7 d"]];
+  const PLUG_STATS = [["today", "Today"], ["month", "This month"], ["voltage", "Voltage"], ["current", "Current"]];
+  const PLUG_NS = "http://www.w3.org/2000/svg";
+  const sv = (tag, at) => { const e = document.createElementNS(PLUG_NS, tag); for (const k in at) e.setAttribute(k, k === "class" ? C(at[k]) : at[k]); return e; };
+  const fmtW = v => (Math.abs(v) < 10 ? String(Math.round(v * 10) / 10) : String(Math.round(v))) + " W";
+  const fmtKwh = v => (Math.abs(v) < 10 ? v.toFixed(2) : Math.abs(v) < 100 ? v.toFixed(1) : String(Math.round(v))) + " kWh";
+  function plugStatText(h, id, k) {
+    const v = num(h, id);
+    if (v == null) return "—";
+    if (k === "voltage") return (v >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10)) + " V";
+    if (k === "current") return (v < 10 ? v.toFixed(2) : v.toFixed(1)) + " A";
+    return /^Wh$/i.test(unitOf(h, id)) ? fmtKwh(v / 1000) : fmtKwh(v);
+  }
+  /* History rows -> [[ms, value | null]] in time order (null = unavailable / not a number: a gap), clamped to [t0, t1]. */
+  function plugRows(rows, t0, t1, k) {
+    const out = [];
+    for (const r of Array.isArray(rows) ? rows : []) {
+      const s = r.s !== undefined ? r.s : r.state, ts = r.lu != null ? r.lu * 1000 : r.lc != null ? r.lc * 1000 : Date.parse(r.last_updated || r.last_changed);
+      if (!isFinite(ts)) continue;
+      const v = typeof s === "string" && s.trim() !== "" && isFinite(Number(s)) ? Number(s) * k : null;
+      out.push([Math.min(t1, Math.max(t0, ts)), v]);
+    }
+    return out.sort((a, b) => a[0] - b[0]);
+  }
+  /* <= n points: one mean per time bucket (a bucket with no number = a gap). */
+  function plugThin(pts, t0, t1, n) {
+    if (pts.length <= n) return pts;
+    const w = (t1 - t0) / n, out = [];
+    let i = 0;
+    for (let b = 0; b < n && i < pts.length; b++) {
+      const end = b === n - 1 ? Infinity : t0 + (b + 1) * w;
+      let sum = 0, cnt = 0, ts = 0, k = 0;
+      while (i < pts.length && pts[i][0] < end) { const [t, v] = pts[i++]; k++; ts += t; if (v !== null) { sum += v; cnt++; } }
+      if (k) out.push([ts / k, cnt ? sum / cnt : null]);
+    }
+    return out;
+  }
+  /* min / max / the time-weighted mean of the numbers (a value holds until the next row). */
+  function plugSummary(pts) {
+    let lo = Infinity, hi = -Infinity, area2 = 0, span = 0, sum = 0, n = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [t, v] = pts[i];
+      if (v === null) continue;
+      lo = Math.min(lo, v); hi = Math.max(hi, v); sum += v; n++;
+      const e = i + 1 < pts.length ? pts[i + 1][0] : t;
+      area2 += v * (e - t); span += e - t;
+    }
+    return n ? {lo, hi, avg: span ? area2 / span : sum / n} : null;
+  }
+  function plugWhen(card, t, hours) {
+    const d = new Date(t), h = card._hass;
+    if (hours <= 24) return clock(d, h);
+    let wd = "";
+    try { wd = d.toLocaleDateString((h && h.language) || undefined, {weekday: "short"}); } catch (e) { wd = d.toDateString().slice(0, 3); }
+    return `${wd} ${clock(d, h)}`;
+  }
+  function plugPop(card, spec, name) {
+    if (!spec || !card._hass) return false;
+    const h = card._hass, sw = spec.sw, ar = area(h, sw), s = stateObj(h, sw), off = dead(s);
+    name = name || friendly(h, sw);
+    const ps = stateObj(h, spec.power), k = /^kW$/i.test(String((ps && ps.attributes && ps.attributes.unit_of_measurement) || "")) ? 1000 : 1;
+    const P = {spec, name, k, range: 24, hist: new Map(), live: [], ps: undefined, refs: {}, avg: undefined, seeded: false};
+    P.pd = rocker(card, card, {name, on: !off && s.state === "on", offline: off,
+      onToggle: next => jamCall(card, card._hass, "switch", next ? "turn_on" : "turn_off", {entity_id: sw}, "toggle", `Couldn't switch ${name}`)});
+    P.pd.classList.add(C("mini"));
+    card._plug = P; card._plugLive = () => plugUpdate(card);
+    card._cmPopIds = [sw, spec.power, ...PLUG_STATS.map(([x]) => spec[x])].filter(Boolean); card._sig = null;
+    popup(card, {kicker: ar ? `Plug · ${ar}` : "Plug", title: name, keys: [P.pd], cls: "plg",
+      onClose: () => { if (card._plug === P) { card._plug = null; card._plugLive = null; card._cmPopIds = null; card._sig = null; } },
+      fill: body => plugBody(card, P, body)});
+    if (card._cmPop) card._cmPop.plug = P;
+    plugLoad(card, P);
+    plugAvg(card, P);
+    return true;
+  }
+  function plugUpdate(card) {
+    const P = card._plug, p = card._cmPop;
+    if (!P || !p || p.plug !== P || !p.api.isOpen()) return;
+    plugPaint(card, P);
+  }
+  function plugBody(card, P, body) {
+    const R = P.refs = {}, h = card._hass;
+    R.hero = ce("div", "cw plh");
+    R.v = ce("span", "plv num"); R.note = ce("span", "pln", "The plug isn't reachable from Home Assistant right now.");
+    R.live = ce("div", "pll"); R.sk = ce("div", "plsk"); R.live.append(R.sk, lab("Live · last 2 min"));
+    R.hero.append(lab("Power now"), R.v, R.note, R.live);
+    const hist = ce("div", "cw plhist"), hd = ce("div", "plhd"), seg = ce("div", "plseg");
+    seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "History range");
+    for (const [hrs, t] of PLUG_RANGES) {
+      const b = key(t, null, () => {
+        if (P.range === hrs) return;
+        P.range = hrs;
+        for (const x of seg.children) x.setAttribute("aria-pressed", String(Number(x.dataset.h) === hrs));
+        plugLoad(card, P); plugChart(card, P);
+      }, {pressed: hrs === P.range, key: "rng" + hrs, aria: `Last ${t.replace(" h", " hours").replace(" d", " days")}`});
+      b.dataset.h = String(hrs); seg.append(b);
+    }
+    hd.append(lab("Power history"), seg);
+    R.ch = ce("div", "plch"); R.ax = ce("div", "plax"); R.mm = ce("div", "plmm");
+    hist.append(hd, R.ch, R.ax, R.mm);
+    R.stats = [];
+    const st = ce("div", "plst");
+    for (const [x, label] of PLUG_STATS) {
+      if (!P.spec[x] || !stateObj(h, P.spec[x])) continue;
+      const t = ce("div", "plt"), v = ce("span", "pltv num"); t.dataset.stat = x;
+      t.append(lab(label), v); st.append(t); R.stats.push([x, v]);
+    }
+    R.avg = ce("p", "plavg"); R.avg.hidden = true;
+    body.append(R.hero, hist);
+    if (R.stats.length) body.append(st);
+    body.append(R.avg);
+    plugPaint(card, P);
+    plugChart(card, P);
+    plugAvgPaint(P);
+  }
+  /* The live parts: the paddle, the hero, the 2-minute strip, the tiles. */
+  function plugPaint(card, P) {
+    const h = card._hass, sp = P.spec, s = stateObj(h, sp.sw), off = dead(s), on = !off && s.state === "on", pd = P.pd, R = P.refs;
+    pd.disabled = off;
+    if (off) { pd.removeAttribute("aria-pressed"); pd.setAttribute("aria-label", `${P.name} power, Offline`); pd.title = "Offline"; }
+    else { pd.setAttribute("aria-pressed", String(on)); pd.setAttribute("aria-label", `${P.name} power, ${on ? "On" : "Off"}`); pd.title = on ? "On" : "Off"; }
+    if (!R.v) return;
+    const ps = stateObj(h, sp.power), w = jamWatts(h, sp.power);
+    R.hero.dataset.st = w ? "live" : "none";
+    R.v.textContent = w || "No power data";
+    R.note.hidden = !!w; R.live.hidden = !w;
+    if (ps !== P.ps) { P.ps = ps; const v = num(h, sp.power); if (v != null) P.live.push([Date.now(), v * P.k]); }
+    if (w) plugSpark(P);
+    for (const [x, v] of R.stats) v.textContent = plugStatText(h, sp[x], x);
+  }
+  function plugSpark(P) {
+    const box = P.refs.sk;
+    if (!box) return;
+    const now = Date.now(), t0 = now - 120e3;
+    let i = 0;
+    while (i + 1 < P.live.length && P.live[i + 1][0] <= t0) i++;
+    P.live = P.live.slice(i);
+    const pts = P.live.map(([t, v]) => [Math.max(t, t0), v]);
+    if (pts.length && pts[pts.length - 1][0] < now) pts.push([now, pts[pts.length - 1][1]]);
+    const W = Math.max(120, Math.round(box.clientWidth || 300)), H = 44, hi = Math.max(1, ...pts.map(p => p[1])) * 1.15;
+    const x = t => ((t - t0) / 120e3) * (W - 6) + 1, y = v => H - 3 - (v / hi) * (H - 8);
+    const svg = sv("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img"});
+    const vals = pts.map(p => p[1]);
+    svg.setAttribute("aria-label", vals.length ? `Last 2 minutes: ${fmtW(Math.min(...vals))} to ${fmtW(Math.max(...vals))}` : "Last 2 minutes: no readings yet");
+    svg.dataset.n = String(P.live.length);
+    svg.append(sv("line", {x1: 0, x2: W, y1: H - 3, y2: H - 3, class: "plgd"}));
+    if (pts.length > 1) {
+      const d = pts.map((p, j) => (j ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1)).join("");
+      svg.append(sv("path", {d: d + `L${x(pts[pts.length - 1][0]).toFixed(1)} ${H - 3}L${x(pts[0][0]).toFixed(1)} ${H - 3}Z`, class: "plar"}), sv("path", {d, class: "plln"}));
+    }
+    if (pts.length) { const l = pts[pts.length - 1]; svg.append(sv("circle", {cx: x(l[0]).toFixed(1), cy: y(l[1]).toFixed(1), r: 3.5, class: "pldot"})); }
+    box.replaceChildren(svg);
+  }
+  /* The power history of P.range hours: one call per range (kept 60 s); the first answer also seeds the live strip. */
+  function plugLoad(card, P) {
+    const hrs = P.range, mem = P.hist.get(hrs), h = card._hass;
+    if (mem && (mem.busy || Date.now() - mem.at < 60e3)) return;
+    const t1 = Date.now(), t0 = t1 - hrs * 3600e3, next = {at: t1, busy: true, t0, t1, pts: null};
+    P.hist.set(hrs, next);
+    if (!h || typeof h.callWS !== "function") { next.busy = false; next.pts = []; return; }
+    h.callWS({type: "history/history_during_period", start_time: new Date(t0).toISOString(), end_time: new Date(t1).toISOString(),
+      entity_ids: [P.spec.power], minimal_response: true, no_attributes: true}).then(res => {
+      const raw = plugRows(res && res[P.spec.power], t0, t1, P.k), cur = num(card._hass, P.spec.power);
+      if (cur != null && raw.length) raw.push([t1, cur * P.k]); // the current state holds until now
+      next.sum = plugSummary(raw);
+      next.pts = plugThin(raw, t0, t1, 300);
+      if (!P.seeded) { // the strip starts from the last 2 minutes of history (the value held at its start included)
+        P.seeded = true;
+        const from = t1 - 120e3, first = P.live.length ? P.live[0][0] : Infinity;
+        let held = null; const seed = [];
+        for (const [t, v] of raw) { if (v === null || t >= first || t >= t1) continue; if (t <= from) held = [t, v]; else seed.push([t, v]); }
+        P.live = [...(held ? [held] : []), ...seed, ...P.live];
+      }
+    }, () => { next.pts = []; next.sum = null; }).then(() => {
+      next.busy = false;
+      if (card._plug === P && P.refs.ch) { plugChart(card, P); if (P.refs.hero && P.refs.hero.dataset.st === "live") plugSpark(P); }
+    });
+  }
+  /* ≈ kWh / day over the last 7 days: each day's highest reading of the daily energy sensor (it resets at midnight), the
+     days before today. */
+  function plugAvg(card, P) {
+    const h = card._hass, id = P.spec.today;
+    if (!id || !stateObj(h, id) || !h || typeof h.callWS !== "function") return;
+    const t1 = Date.now(), t0 = t1 - 7 * 864e5, wh = /^Wh$/i.test(unitOf(h, id)) ? 1e-3 : 1;
+    h.callWS({type: "history/history_during_period", start_time: new Date(t0).toISOString(), end_time: new Date(t1).toISOString(),
+      entity_ids: [id], minimal_response: true, no_attributes: true}).then(res => {
+      const days = new Map(), d0 = new Date(); d0.setHours(0, 0, 0, 0);
+      for (const [t, v] of plugRows(res && res[id], t0, t1, wh)) {
+        if (v === null || t >= +d0) continue;
+        const d = new Date(t); d.setHours(0, 0, 0, 0);
+        days.set(+d, Math.max(days.get(+d) || 0, v));
+      }
+      P.avg = days.size ? [...days.values()].reduce((a, b) => a + b, 0) / days.size : null;
+    }, () => { P.avg = null; }).then(() => { if (card._plug === P) plugAvgPaint(P); });
+  }
+  function plugAvgPaint(P) {
+    const n = P.refs.avg;
+    if (!n) return;
+    n.hidden = P.avg == null;
+    if (P.avg != null) n.textContent = `≈ ${P.avg < 10 ? P.avg.toFixed(1) : Math.round(P.avg)} kWh/day avg (7 d)`;
+  }
+  function plugChart(card, P) {
+    const R = P.refs, wrap = R.ch;
+    if (!wrap) return;
+    const mem = P.hist.get(P.range), hrs = P.range;
+    wrap.textContent = ""; R.ax.textContent = ""; R.mm.textContent = "";
+    wrap.dataset.range = String(hrs);
+    if (!mem || !mem.pts) { wrap.append(ce("span", "plnd", "Loading…")); return; }
+    const pts = mem.pts, ok = pts.filter(p => p[1] !== null);
+    if (!ok.length) { wrap.append(ce("span", "plnd", "No power readings in this range.")); return; }
+    const W = Math.max(200, Math.round(wrap.clientWidth || 380)), H = Math.max(120, Math.round(wrap.clientHeight || 150)), top = 18, base = H - 2;
+    const sum = mem.sum || plugSummary(pts), step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000].find(s => s * 2 >= sum.hi) || Math.ceil(sum.hi / 2);
+    const hi = Math.max(step * 2, 1), x = t => ((t - mem.t0) / (mem.t1 - mem.t0)) * (W - 8) + 4, y = v => base - (Math.max(0, v) / hi) * (base - top);
+    const svg = sv("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img",
+      "aria-label": `Power, last ${hrs === 168 ? "7 days" : hrs + (hrs === 1 ? " hour" : " hours")}: ${fmtW(sum.lo)} to ${fmtW(sum.hi)}, average ${fmtW(sum.avg)}`});
+    svg.dataset.n = String(pts.length);
+    for (const g of [0, step, step * 2]) {
+      svg.append(sv("line", {x1: 0, x2: W, y1: y(g).toFixed(1), y2: y(g).toFixed(1), class: "plgd"}));
+      if (g) { const tx = sv("text", {x: 2, y: (y(g) - 5).toFixed(1), class: "plgl"}); tx.textContent = fmtW(g); svg.append(tx); }
+    }
+    // one path per run of numbers (a gap breaks the line)
+    const runs = [];
+    let run = [];
+    for (const p of pts) { if (p[1] === null) { if (run.length) runs.push(run); run = []; } else run.push(p); }
+    if (run.length) runs.push(run);
+    for (const r of runs) {
+      const d = r.map((p, j) => (j ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1)).join("");
+      svg.append(sv("path", {d: d + `L${x(r[r.length - 1][0]).toFixed(1)} ${base}L${x(r[0][0]).toFixed(1)} ${base}Z`, class: "plar"}));
+      svg.append(sv("path", {d: r.length > 1 ? d : d + "h.01", class: "plln"}));
+    }
+    const last = ok[ok.length - 1];
+    svg.append(sv("circle", {cx: x(last[0]).toFixed(1), cy: y(last[1]).toFixed(1), r: 4.5, class: "pldot"}));
+    // crosshair: the nearest reading under the pointer (mouse hover, a touch)
+    const xh = sv("line", {y1: top - 4, y2: base, class: "plx"}), mk = sv("circle", {r: 4, class: "pldot"}), tip = ce("span", "pltip");
+    xh.style.display = mk.style.display = "none"; tip.hidden = true;
+    svg.append(xh, mk);
+    const show = e => {
+      const r = svg.getBoundingClientRect(), t = mem.t0 + ((e.clientX - r.left - 4) / Math.max(1, r.width - 8)) * (mem.t1 - mem.t0);
+      let lo = 0, hi2 = ok.length - 1;
+      while (lo < hi2) { const m = (lo + hi2) >> 1; if (ok[m][0] < t) lo = m + 1; else hi2 = m; }
+      const p = lo > 0 && Math.abs(ok[lo - 1][0] - t) < Math.abs(ok[lo][0] - t) ? ok[lo - 1] : ok[lo];
+      const px = x(p[0]), py = y(p[1]);
+      xh.setAttribute("x1", px.toFixed(1)); xh.setAttribute("x2", px.toFixed(1)); mk.setAttribute("cx", px.toFixed(1)); mk.setAttribute("cy", py.toFixed(1));
+      xh.style.display = mk.style.display = "";
+      tip.textContent = `${fmtW(p[1])} · ${plugWhen(card, p[0], hrs)}`; tip.hidden = false;
+      tip.style.left = Math.max(70, Math.min(W - 70, px)) + "px";
+    };
+    const hide = () => { xh.style.display = mk.style.display = "none"; tip.hidden = true; };
+    wrap.onpointermove = wrap.onpointerdown = e => show(e);
+    wrap.onpointerleave = e => { if (e.pointerType === "mouse") hide(); };
+    wrap.append(svg, tip);
+    R.ax.append(ce("span", "", plugWhen(card, mem.t0, hrs)), ce("span", "", "Now"));
+    for (const [l, v] of [["Min", sum.lo], ["Avg", sum.avg], ["Max", sum.hi]]) { const c = ce("span"); c.dataset.mm = l.toLowerCase(); c.append(lab(l), ce("span", "num", fmtW(v))); R.mm.append(c); }
+  }
 
   /* ---------- jam-scenes: pill keys (phone: a 4-up grid of rounded keys); the chosen one presses in ---------- */
   R["jam-scenes"] = (card, b) => {
@@ -2315,6 +2596,40 @@
 .c-hum[data-st=off] .c-k[aria-pressed=true]{color:var(--cink);border-color:var(--cdim)}
 .c-hum[data-st=off] .c-hgf{background:var(--cdim)}
 .c-hum .c-k:disabled{background:transparent;border-style:dashed}
+/* plug power (1.5.0): jam-tile opens the plug pop-up from its body (no pointer cursor: the name button is the named control); jam-humidifier's watts are a link-like button (44px hit) */
+.c-plw{appearance:none;border:0;background:none;padding:0;margin:0;font:inherit;color:var(--cink);cursor:pointer;position:relative;font-variant-numeric:tabular-nums;
+  text-decoration:underline;text-decoration-color:var(--cdim);text-underline-offset:3px;border-radius:4px}
+.c-plw::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%)}
+/* the plug pop-up: hero (live watts + the 2-minute strip), the history chart with its range keys, the energy tiles */
+.c-plh{padding:14px 16px 12px;display:grid;gap:6px;justify-items:start}
+.c-plv{font:300 56px/1 var(--body);letter-spacing:-.01em;white-space:nowrap;color:var(--cink)}
+.c-plh[data-st=none] .c-plv{font:500 24px/1.2 var(--body);letter-spacing:0;white-space:normal}
+.c-pln{font:400 15px/1.35 var(--body);color:var(--cdim)}
+.c-pln[hidden],.c-pll[hidden],.c-plavg[hidden],.c-pltip[hidden]{display:none}
+.c-pll{display:grid;gap:2px;width:100%;margin-top:4px}
+.c-plsk{height:44px;width:100%;min-width:0}
+.c-plsk svg,.c-plch svg{display:block;overflow:visible}
+.c-plhist{padding:12px 16px;display:grid;gap:8px}
+.c-plhd{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.c-plseg{display:grid;grid-template-columns:repeat(3,auto);gap:6px}
+.c-plseg .c-k{min-width:56px;padding:8px 12px;font-size:15px}
+.c-plch{position:relative;height:150px;min-width:0;touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.c-plnd{display:grid;place-items:center;height:100%;font:400 15px/1.3 var(--body);color:var(--cdim);text-align:center}
+.c-plar{fill:color-mix(in srgb,var(--cink) 10%,transparent);stroke:none}
+.c-plln{fill:none;stroke:var(--cink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.c-plgd{stroke:var(--chair);stroke-width:1}
+.c-plgl{font:500 12px var(--cmono);fill:var(--cdim)}
+.c-pldot{fill:var(--cink);stroke:var(--cpl);stroke-width:2}
+.c-plx{stroke:var(--cdim);stroke-width:1;stroke-dasharray:3 3}
+.c-pltip{position:absolute;top:-6px;transform:translateX(-50%);pointer-events:none;background:var(--cpl);border:1px solid var(--cln);border-radius:10px;padding:4px 9px;
+  font:500 13px/1.2 var(--cmono);white-space:nowrap;color:var(--cink)}
+.c-plax{display:flex;justify-content:space-between;gap:12px;font:500 12px var(--cmono);letter-spacing:.08em;text-transform:uppercase;color:var(--cdim)}
+.c-plmm{display:flex;flex-wrap:wrap;gap:4px 18px;font:500 15px/1.3 var(--cmono);color:var(--cink);border-top:1px solid var(--chair);padding-top:8px}
+.c-plmm .c-lab{margin-right:6px}
+.c-plst{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+.c-plt{background:var(--cpl);border:1px solid var(--cln);border-radius:12px;padding:10px 12px;display:grid;gap:4px;min-width:0}
+.c-pltv{font:400 17px/1.2 var(--body);white-space:nowrap;color:var(--cink)}
+.c-plavg{margin:0;font:400 15px/1.35 var(--body);color:var(--cdim)}
 /* scenes: pills (a 4-up grid in a narrow column) */
 .c-scn{display:flex;gap:8px;flex-wrap:wrap}
 .c-scn .c-k{border-radius:999px;padding:8px 16px}
@@ -3091,6 +3406,6 @@ button.chip::before{border:1px solid var(--cln);border-radius:999px}
       {family: "Jost", weight: "300", file: "jost-var-latin.woff2"}],
     css: CALM_CSS + SKIN_CSS,
     motifs: {render: calmRender, flash: () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 1 1"); s.setAttribute("aria-hidden", "true"); return s; },
-      empty: dotGrille, idleArt: dotGrille, wxGlyph, gauge, powerGlyph, screensaver: () => []},
+      empty: dotGrille, idleArt: dotGrille, wxGlyph, gauge, powerGlyph, screensaver: () => [], plugPop},
   });
 })();

@@ -21,6 +21,10 @@ sheets never scroll.
    (the kiosks) switches with the sun whatever its own dark setting; whoever picks **Hi-Fi** in their profile keeps following
    their own device.
 
+**Unreleased: plug power.** A plug (switch) with power monitoring (e.g. TP-Link EP25) shows its live watts on jam-tile and
+jam-switch-list ("On · 420 W"); tapping it opens a pop-up with live watts, a 2-minute strip, 1 h / 24 h / 7 d history, today /
+month energy, voltage, current and an I/O paddle. jam-humidifier's `power_entity` adds the watts to its status line.
+
 **1.4.0: jam-humidifier.** A dehumidifier / humidifier card drawn like the jam-fan purifier: room humidity readout,
 target − / + (drag), mode keys plus an optional Continuous switch, fan Low / Mid / High, a red "Tank full" band and a fault band.
 
@@ -178,6 +182,13 @@ entity: switch.coffee_machine
 | `show_last_changed` | Show when the state last changed |
 | `tap_action`, `hold_action`, `double_tap_action` | Actions |
 | `kind`, `glyph` | Jam Calm: an on / off entity is a switched-device card with the small switch; `kind` sets its accent (`plug`, `climate`, `auto`, `set`; default by domain), `accent` overrides it; `glyph` = `tree`, `fan`, `plug`, `drop`, `air`, `auto` (default from the name) |
+| `power` | `false` = no plug power (default: a switch whose device has a power sensor shows its watts and opens the plug pop-up) |
+| `power_entity`, `energy_entity`, `voltage_entity`, `current_entity` | Override the sensors found on the switch's device (power W; energy = today's kWh; V; A) |
+
+Plug power: a switch whose device (entity registry) has a power sensor reads "On · 420 W" ("On · no power data" while the
+sensor is unavailable); tapping the card opens the plug pop-up (live watts and a 2-minute strip, power history 1 h / 24 h /
+7 d from the recorder, Today / This month / Voltage / Current, ≈ kWh/day over 7 days, the I/O paddle toggles the plug). An
+explicit `tap_action` keeps the card's own tap.
 
 ### jam-choice
 A `select` / `input_select` as option chips; the selected one fills with the accent.
@@ -582,6 +593,7 @@ mode_names: {normal: Dehumidify}
 | `continuous_entity` | switch: the Continuous key (on = runs non-stop) |
 | `tank_entity` | binary_sensor: on = tank full (the red band) |
 | `problem_entity` | binary_sensor: on = fault (the ochre band, with its `fault_code`) |
+| `power_entity` | sensor: the plug's power; the status line adds " · 240 W", tapping it opens the plug pop-up of the switch on that sensor's device |
 | `mode_names` | Map of mode to label (default title case) |
 | `switch_accent` | The power switch's accent (default the air / climate teal) |
 | `accent` | Active key mark and the target groove |
@@ -858,6 +870,7 @@ entities:
 | `title` | Small label above the rows |
 | `only_on` | Show only the rows that are on ("What's on") |
 | `empty` | Text when no row shows (default "Nothing on") |
+| `power`, per row `power` / `power_entity` / `energy_entity` / `voltage_entity` / `current_entity` | Plug power as on jam-tile: a plug row reads "On · 420 W" and its name opens the plug pop-up; `power: false` turns it off |
 
 Tap the switch to toggle (`automation.toggle` for automations, else `homeassistant.toggle`); tap the name for more-info.
 An unavailable entity shows a dashed switch and "Offline".

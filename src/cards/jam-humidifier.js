@@ -2,7 +2,9 @@
    {type: custom:jam-humidifier, entity (humidifier.*, required), name?, fan_entity? (fan.*: its speed keys),
     continuous_entity? (switch.*: "runs non-stop"), tank_entity? (binary_sensor.*: on = tank full), problem_entity?
     (binary_sensor.*: on = a fault, its fault_code attribute in the band), mode_names? ({mode: name}; default the mode in
-    title case), accent? (DESIGN "Colour system": the edge and the active keys), size?: "kiosk" (opt-in: bigger type and keys)}
+    title case), accent? (DESIGN "Colour system": the edge and the active keys), size?: "kiosk" (opt-in: bigger type and keys),
+    power_entity? (1.5.0: the plug's power sensor, sensor.*: " · 240 W" on the status line while it reads; Hi-Fi: tapping the
+    watts opens the plug pop-up of the switch on that sensor's device, when it has one)}
    Drawn by the Hi-Fi pack (R["jam-humidifier"] in src/looks/hifi.js; 2026-11-27, Isaac: "It should look similar to the air
    purifier"): jam-fan's purifier parts, grille, the room humidity on the seven-segment readout ("Room %"), name + "Running ·
    <mode>" + the small switch, then the bands, the target row (− / "Target 50%" over a groove / +) and the mode / fan rows in
@@ -45,8 +47,9 @@ class JamHumidifier extends JamBase {
     if (c.fan_entity && !String(c.fan_entity).startsWith("fan.")) throw new Error("jam-humidifier: fan_entity must be a fan");
     if (c.continuous_entity && !/^(switch|input_boolean)\./.test(String(c.continuous_entity))) throw new Error("jam-humidifier: continuous_entity must be a switch");
     if (c.mode_names != null && (typeof c.mode_names !== "object" || Array.isArray(c.mode_names))) throw new Error("jam-humidifier: mode_names must be a map (mode: name)");
+    if (c.power_entity && !String(c.power_entity).startsWith("sensor.")) throw new Error("jam-humidifier: power_entity must be a sensor");
   }
-  watched() { const c = this._config; return [c.entity, c.fan_entity, c.continuous_entity, c.tank_entity, c.problem_entity].filter(Boolean); }
+  watched() { const c = this._config; return [c.entity, c.fan_entity, c.continuous_entity, c.tank_entity, c.problem_entity, c.power_entity, ...(this._cmPopIds || [])].filter(Boolean); }
   disconnectedCallback() { this._flush(false); this._drag = false; super.disconnectedCallback(); }
   /* No redraw under a drag or a pending key burst: the state that arrived meanwhile is drawn when it ends. */
   _render(force) {
@@ -140,7 +143,10 @@ class JamHumidifier extends JamBase {
     const modeName = md => (c.mode_names && c.mode_names[md] != null ? String(c.mode_names[md]) : jhTitle(md));
     const word = bad ? OFFLINE : !on ? "Off" : m.cont && c.continuous_entity ? "On · Continuous" : a.mode ? `On · ${modeName(a.mode)}` : "On";
     this._bad = bad;
-    return {c, s, a, bad, on, m, name, word, mode: m.cont && c.continuous_entity ? "Continuous" : a.mode ? modeName(a.mode) : "", kio: c.size === "kiosk", room: bad || room == null ? null : Math.round(room),
+    // the plug it is measured by (power_entity): live watts while the sensor reads, its switch for the plug pop-up
+    const watts = !bad && c.power_entity ? jamWatts(h, c.power_entity) : null, sw = watts ? jamPlugOf(h, c.power_entity) : null;
+    const plug = sw ? jamPlugPower(h, sw, {power_entity: c.power_entity}) : null;
+    return {c, s, a, bad, on, m, name, word, watts, plug, mode: m.cont && c.continuous_entity ? "Continuous" : a.mode ? modeName(a.mode) : "", kio: c.size === "kiosk", room: bad || room == null ? null : Math.round(room),
       tank: !!tk && tk.state === "on", fault: !!pr && pr.state === "on" ? (code != null && code !== "" && String(code) !== "0" ? `Fault ${code}` : "Fault") : null,
       target: bad ? "—" : m.cont ? "Continuous" : m.t != null ? `${m.t}%` : "—",
       power: nv => jamCall(this, this._hass, "humidifier", nv ? "turn_on" : "turn_off", {entity_id: c.entity}, "toggle", `Couldn't switch ${name}`),
@@ -271,7 +277,7 @@ class JamHumidifier extends JamBase {
     const {root, face} = this.paper(c.entity, {cls: v.kio ? "kio" : "", face: "hu" + (bad ? " unavail" : on ? "" : " off") + (v.tank ? " tank" : "")});
     face.dataset.st = bad ? "offline" : on ? "on" : "off";
     const hd = el("div", "hd"), nm = el("div", "nm");
-    nm.append(el("span", "n", name), el("span", "w" + (bad ? " al" : ""), v.word));
+    nm.append(el("span", "n", name), el("span", "w" + (bad ? " al" : ""), v.word + (v.watts ? " · " + v.watts : "")));
     asButton(nm, () => moreInfo(this, c.entity)); nm.setAttribute("aria-label", `${name}: details`);
     const pw = el("div", "pw");
     pw.append(el("span", "lb", "Power"), jamSwitch({on, offline: bad, kind: "climate", label: `${name} power`, onToggle: v.power}));

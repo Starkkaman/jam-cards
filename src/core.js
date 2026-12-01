@@ -486,6 +486,59 @@ function jamSwitch(o) {
   return b;
 }
 
+/* ---------- plug power (1.5.0): a switch's power-monitoring sensors (TP-Link EP25 and the like) ----------
+   jamPlugPower(hass, switchId, cfg) -> null, or {sw, power, today, month, total, voltage, current} (entity ids or null).
+   The switch's device (hass.entities[id].device_id) lends its sensors: device_class power = live W; energy = kWh, today /
+   this month / total by the entity id (today_s / this_month_s / total), else state_class total_increasing = total;
+   voltage; current. An unavailable sensor without its attributes is read by its id (_current_consumption, _voltage, ...).
+   cfg.power_entity / energy_entity (the daily kWh) / voltage_entity / current_entity override; cfg.power === false = none.
+   null when no power sensor is found. The device index is built once per registry object (HA replaces it on a change). */
+const JAM_DEV_INDEX = new WeakMap();
+function jamDeviceEntities(hass, dev) {
+  const ents = hass && hass.entities;
+  if (!ents || !dev) return [];
+  let idx = JAM_DEV_INDEX.get(ents);
+  if (!idx) {
+    idx = new Map();
+    for (const id in ents) { const d = ents[id] && ents[id].device_id; if (d) { if (!idx.has(d)) idx.set(d, []); idx.get(d).push(id); } }
+    JAM_DEV_INDEX.set(ents, idx);
+  }
+  return idx.get(dev) || [];
+}
+function jamPlugPower(hass, sw, cfg) {
+  const c = cfg || {};
+  if (!hass || !/^switch\./.test(sw || "") || c.power === false) return null;
+  const st = hass.states || {}, ent = hass.entities && hass.entities[sw], out = {sw, power: null, today: null, month: null, total: null, voltage: null, current: null};
+  for (const id of jamDeviceEntities(hass, ent && ent.device_id)) {
+    if (!id.startsWith("sensor.")) continue;
+    const a = (st[id] && st[id].attributes) || {}, dc = a.device_class, n = id.split(".")[1];
+    if (dc === "power" || (!dc && /_(current_consumption|power)$/.test(n))) { if (!out.power) out.power = id; }
+    else if (dc === "energy" || (!dc && /_(consumption|energy)$/.test(n))) {
+      const k = /today_s|_today/.test(n) ? "today" : /this_month_s|_this_month/.test(n) ? "month" : /total/.test(n) || a.state_class === "total_increasing" ? "total" : null;
+      if (k && !out[k]) out[k] = id;
+    } else if (dc === "voltage" || (!dc && /_voltage$/.test(n))) { if (!out.voltage) out.voltage = id; }
+    else if (dc === "current" || (!dc && /_current$/.test(n))) { if (!out.current) out.current = id; }
+  }
+  if (c.power_entity) out.power = c.power_entity;
+  if (c.energy_entity) out.today = c.energy_entity;
+  if (c.voltage_entity) out.voltage = c.voltage_entity;
+  if (c.current_entity) out.current = c.current_entity;
+  return out.power ? out : null;
+}
+/* Live watts as written on a card: < 10 W one decimal, else whole ("420 W"); null = no reading (unavailable / not a number). */
+function jamWatts(hass, id) {
+  const s = stateObj(hass, id);
+  if (!s || UNAVAILABLE.has(s.state) || s.state === "" || !isFinite(Number(s.state))) return null;
+  let v = Number(s.state);
+  if (/^kW$/i.test(String(s.attributes && s.attributes.unit_of_measurement || ""))) v *= 1000;
+  return (Math.abs(v) < 10 ? String(Math.round(v * 10) / 10) : String(Math.round(v))) + " W";
+}
+/* The switch on the device of a power sensor (jam-humidifier's power_entity -> the plug it is measured by), or null. */
+function jamPlugOf(hass, sensor) {
+  const ent = hass && hass.entities && hass.entities[sensor];
+  return jamDeviceEntities(hass, ent && ent.device_id).find(id => id.startsWith("switch.")) || null;
+}
+
 /* ---------- edge system (DESIGN "Edge system") ---------- */
 /* CUTS (the Poster cut per kind) is defined above BASE_CSS, which builds the [data-cut] shape rules from it. */
 /* CSS polygon() (5 points) for a rectangle with one corner ("tl"|"tr"|"br"|"bl") cut by a size px diagonal. */
@@ -627,6 +680,9 @@ defineMotif("decorateRoot", () => null);
    JamBase._render (and jam-kiosk's _render) before the body is cleared, so a look may also keep the body as it is (a
    drag in progress) and draw later. Poster: false, so every other look renders exactly as before. */
 defineMotif("render", () => false);
+/* Plug pop-up hook (1.5.0): plugPop(card, spec) -> true when the look opened its plug pop-up for spec (jamPlugPower);
+   false = the card falls back to more-info. Asked by jam-switch-list (a card Hi-Fi does not draw). */
+defineMotif("plugPop", () => false);
 /* What a look pack opened or subscribed for a card (Hi-Fi: its pop-up, the kiosk's forecast subscription): lookHold(card,
    fn) registers a release, JamBase.disconnectedCallback runs them all once (97-robust lifecycle: a detached card holds
    nothing). */
