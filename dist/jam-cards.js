@@ -1594,7 +1594,7 @@ function jamNowMedia(hass, src) {
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("msl mch msel mpk mdt moff mdead mnm chp prs wsw tvc mhint nosel cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc wlg wls wmv woff wst wsk wsc wpk wsws wbl wbh wmore wpl wan wq wfv wfx wsp wsl wone wdis wnote wkp wled wpr".split(" "));
+  const CM_NAMES = new Set("msl mch msel mpk mdt moff mdead mnm chp prs prow hsr thin lpop wtabs wsw tvc mhint nosel cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc wlg wls wmv woff wst wsk wsc wpk wsws wbl wbh wmore wpl wan wq wfv wfx wsp wsl wone wdis wnote wkp wled wpr".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -1975,8 +1975,13 @@ function jamNowMedia(hass, src) {
   }
   /* Light pop-up (Isaac's review 2026-12-01): the member chips (a group), then one compact Presets block (the whites, 2 by
      default, or the WLED presets; your colours), Brightness, Temperature (the kelvin slider), Colour (hue + saturation),
-     group members, turn off in, automations (config `automations`). No power key in the header: the card face keeps its own
-     power, a member chip's paddle switches that member. Kiosk: centred, two columns. */
+     group members, automations (config `automations`). No power key in the header: the card face keeps its own power, a
+     member chip's paddle switches that member. No "Turn off in" (2026-12-02; config timer_script is ignored). Kiosk: centred,
+     two columns. Phone fit (2026-12-02, .c-lpop): every phone light pop-up shows whole without scrolling its body (360x720
+     up): a 36px brightness / temperature / colour track (44px hit area), 12px block gaps, the whites and your colours in one
+     wrapping row (44px colour squares), a small top gap and head on narrow screens; a WLED strip shows Presets and
+     Brightness, then a Colour | Animation switch (card._wlTab, Colour on each open) over Gradient + Single colour or the
+     effects; its effect grid and palette list fill the height left and scroll inside. Kiosk pop-ups keep their layout. */
   function lightPop(card) {
     const c = card._config, h = card._hass, name = card._name();
     card._loadColors();
@@ -1984,8 +1989,8 @@ function jamNowMedia(hass, src) {
     if (typeof LIGHT_COLORS_LOAD !== "undefined" && LIGHT_COLORS_LOAD) LIGHT_COLORS_LOAD.then(() => Promise.resolve().then(() => fillPop(card)));
     card._selReset(); // a group's pop-up opens with every member selected (never saved)
     const wled = !card._memberIds(stateObj(h, c.entity)).length && card._wled && card._wled();
-    if (wled) card._wlStop = card._wlMore = card._wlOne = null; // the WLED parts open closed (never saved)
-    popup(card, {kicker: lightKick(card, stateObj(h, c.entity)), title: name, keys: [], kiosk: c.size === "kiosk", cls: wled ? "wled" : "",
+    if (wled) card._wlStop = card._wlMore = card._wlOne = card._wlTab = null; // the WLED parts open closed, on Colour (never saved)
+    popup(card, {kicker: lightKick(card, stateObj(h, c.entity)), title: name, keys: [], kiosk: c.size === "kiosk", cls: "lpop" + (wled ? " wled" : ""),
       fill: (body, api) => lightPopBody(card, body, api), onClose: () => card._selReset()});
   }
   /* The light pop-up's kicker: WLED / the place for a single light; the place + "All N lights" / "K of N selected" for a group. */
@@ -2073,7 +2078,7 @@ function jamNowMedia(hass, src) {
     const held = card._cmHs, now = Date.now();
     const st = lightHs(s), [h0, s0] = held && (now - held.t < HOLD_MS || !st) ? [held.h, held.s] : st || [0, 0];
     const mix = {h: h0, s: s0};
-    const box = ce("div", "tones"), chip = ce("i", "tchip");
+    const box = ce("div", "tones hsr"), chip = ce("i", "tchip"); // hsr: the phone pop-up lays each name + value beside its track
     chip.setAttribute("aria-hidden", "true");
     let rows = null;
     const paint = () => {
@@ -2279,7 +2284,7 @@ function jamNowMedia(hass, src) {
       if (!id || v0 == null) continue;
       const send = v => { card._wlNums = Object.assign({}, card._wlNums, {[k]: {v, t: Date.now()}}); jamCall(card, card._hass, "number", "set_value", {entity_id: id, value: v}); };
       let r = null;
-      r = toneRow(name, fader({card, orient: "h", cls: "sm", key: "wl:" + k, value: v0, min: now.numMin(id), max: now.numMax(id), lit: true, alwaysLit: true, step: 5, page: 25,
+      r = toneRow(name, fader({card, orient: "h", cls: c.size === "kiosk" ? "sm" : "thin", key: "wl:" + k, value: v0, min: now.numMin(id), max: now.numMax(id), lit: true, alwaysLit: true, step: 5, page: 25,
         label: name, text: v => String(v), capText: v => String(v), live: send, commit: send, onShow: v => { if (r) r.v.textContent = String(v); }}));
       r.v.textContent = String(v0);
       const one = ce("div", "wsl"); one.append(r.t, r.f); sp.append(one);
@@ -2327,9 +2332,11 @@ function jamNowMedia(hass, src) {
     // Isaac's review 2026-12-01: one compact Presets block right under the chips (under the title for a single light): the
     // whites (2 by default, one row of 44px keys: swatch dot, name, kelvin) or the WLED presets, then your colours; below it
     // Brightness, Temperature (the kelvin slider), Colour (hue / saturation). Kiosk: the chips, Presets and Brightness left,
-    // Temperature, Colour and Turn off in right (the Echo's 601px, no scrolling).
+    // Temperature and Colour right (the Echo's 601px, no scrolling). Not a kiosk (2026-12-02): the whites and your colours
+    // share one wrapping row (.c-prow), the WLED presets under it.
     const [lo, hi] = hasWhites ? selRange(none ? ids.map(id => stateObj(h, id)).filter(Boolean) : sts, a) : [0, 0];
     const kCur = selKelvin(ons), rgbCur = selColour(ons), pre = [];
+    let whEl = null, ycEl = null, pgEl = null;
     if (hasWhites) {
       const list = Array.isArray(c.whites) && c.whites.length ? c.whites : (typeof LIGHT_WHITES !== "undefined" && LIGHT_WHITES) || [{name: "Cozy", kelvin: 2200}, {name: "Clean", kelvin: 4000}];
       const wh = ce("div", "wh"); wh.setAttribute("role", "group"); wh.setAttribute("aria-label", "Whites");
@@ -2340,7 +2347,7 @@ function jamNowMedia(hass, src) {
         btn.append(dot, ce("span", "kl", w.name), ce("small", "num", `${k} K`));
         wh.append(btn);
       }
-      pre.push(aim(wh));
+      whEl = aim(wh);
     }
     const pent = c.preset_entity || (wl && wl.preset), ps = pent && stateObj(h, pent);
     if (ps && !dead({state: ps.state === "unknown" ? "x" : ps.state}) && Array.isArray(ps.attributes.options)) {
@@ -2348,7 +2355,7 @@ function jamNowMedia(hass, src) {
       const g = ce("div", "chips3"); g.setAttribute("role", "group"); g.setAttribute("aria-label", "WLED presets");
       for (const o of ps.attributes.options) g.append(key(o, null, () => jamCall(card, card._hass, "select", "select_option", {entity_id: pent, option: o}),
         {pressed: lc(ps.state) === lc(o), key: "p:" + o}));
-      pre.push(g);
+      pgEl = g;
     }
     if (hasColor) {
       const yc = ce("div", "yc"), saved = (typeof LIGHT_COLORS !== "undefined" && LIGHT_COLORS) || [];
@@ -2360,22 +2367,39 @@ function jamNowMedia(hass, src) {
       });
       const save = key("Save this", "plus", () => { if (rgbCur) { card._saveColor(rgbCur); fillPop(card); } }, {key: "save", disabled: !rgbCur}); // the colour the selection shows
       yc.append(save);
-      pre.push(aim(yc));
+      ycEl = aim(yc);
+    }
+    if (kio) pre.push(...[whEl, pgEl, ycEl].filter(Boolean));
+    else {
+      if (whEl || ycEl) { const row = ce("div", "prow"); row.append(...[whEl, ycEl].filter(Boolean)); pre.push(row); }
+      if (pgEl) pre.push(pgEl);
     }
     if (pre.length) {
       let pb;
       if (wl && kio) { const row = ce("div", "wpr"); row.append(...pre); pb = blk("Presets", row); } // the WLED kiosk: one row that scrolls sideways
       else pb = blk("Presets", ...pre);
       pb.classList.add(C("prs"));
-      parts.push(["L", none && pre.every(n => n.inert) ? aim(pb) : pb]); // dimmed whole unless it holds the WLED presets
+      parts.push(["L", none && !pgEl ? aim(pb) : pb]); // dimmed whole unless it holds the WLED presets
     }
-    if (c.show_brightness !== false && lightDims(s)) parts.push(["L", aim(blk("Brightness", fader({card, orient: "h", value: card._selPct(s), lit: on, color: col, cls: "big",
+    if (c.show_brightness !== false && lightDims(s)) parts.push(["L", aim(blk("Brightness", fader({card, orient: "h", value: card._selPct(s), lit: on, color: col, cls: kio ? "big" : "thin",
       label: "Brightness", live: setPct, commit: setPct})))]);
     const wlNowV = wl ? wlNow(card, wl, s) : null, one = [];
+    let wlAnim = false; // the WLED phone / desktop pop-up shows its Animation tab
     if (wl) {
-      parts.push(["L", wlGradient(card, wl, s, wlNowV)]);
       const an = wlAnimation(card, wl, s, wlNowV);
-      if (an) parts.push(["R", an]);
+      if (kio) { parts.push(["L", wlGradient(card, wl, s, wlNowV)]); if (an) parts.push(["R", an]); }
+      else if (!an) parts.push(["L", wlGradient(card, wl, s, wlNowV)]);
+      else {
+        // 2026-12-02: a two-key switch under Brightness: Colour (Gradient + Single colour) | Animation (the effects); Colour on
+        // each open (lightPop), the choice kept while the pop-up is open
+        wlAnim = card._wlTab === "anim";
+        const tb = ce("div", "wtabs"); tb.setAttribute("role", "group"); tb.setAttribute("aria-label", "Show");
+        for (const [k, t] of [["colour", "Colour"], ["anim", "Animation"]]) {
+          tb.append(key(t, null, () => { if ((card._wlTab === "anim") === (k === "anim")) return; card._wlTab = k; card._wlStop = null; card._wlMore = false; fillPop(card); },
+            {key: "wl:tab:" + k, pressed: wlAnim === (k === "anim")}));
+        }
+        parts.push(["L", tb], ["L", wlAnim ? an : wlGradient(card, wl, s, wlNowV)]);
+      }
     }
     // 2026-12-01: the kelvin slider shows with the colour sliders too (85817aa kept it to colour-temperature-only lights,
     // so every colour + white bulb and group lost its stepless temperature); its own line is the block's heading
@@ -2390,8 +2414,7 @@ function jamNowMedia(hass, src) {
       const t = toneSliders(card, crep, set);
       if (wl) one.push(blk(labChip("Colour", t.chip), t.box)); else parts.push(["R", aim(blk(labChip("Colour", t.chip), t.box))]);
     }
-    if (one.length) parts.push([wl && kio ? "R" : "L", wlOne(card, one)]);
-    const rightUsed = parts.some(([sd]) => sd === "R"); // kiosk: Turn off in joins the sliders on the right
+    if (one.length && !wlAnim) parts.push([wl && kio ? "R" : "L", wlOne(card, one)]);
     // every member's own brightness + paddle, all members whatever is selected (Isaac's review 2026-12-01: kept); kiosk: the
     // member chips stand in for this block (pick one, then Brightness; its paddle), so the pop-up still fits the Echo's 601px
     if (c.show_members !== false && ids.length && !kio) {
@@ -2408,12 +2431,6 @@ function jamNowMedia(hass, src) {
         box.append(row);
       }
       parts.push(["R", box]);
-    }
-    const ts = card._timerScript();
-    if (stateObj(h, ts)) {
-      const k3 = ce("div", "k3");
-      for (const [m, t] of [[15, "15 min"], [30, "30 min"], [60, "1 h"]]) k3.append(key(t, null, () => jamCall(card, card._hass, "script", "turn_on", {entity_id: ts, variables: {entity_id: c.entity, minutes: m}}), {key: "t" + m}));
-      parts.push([kio && rightUsed ? "R" : "L", blk("Turn off in", k3)]);
     }
     const autos = (Array.isArray(c.automations) ? c.automations : []).map(x => (typeof x === "string" ? {entity: x} : x)).filter(x => x && /^automation\./.test(x.entity || ""));
     if (autos.length && !kio) {
@@ -4819,7 +4836,7 @@ div.c-rd{cursor:default}
 .c-kp2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
 .c-kp2 > div{display:grid;gap:16px;align-content:start}
 /* WLED kiosk pop-up (2026-12-01): two columns that fill the face (961x601 without scrolling): Presets, Brightness, Gradient
-   left; Animation (its effect grid takes the height left and scrolls inside), Single colour and Turn off in right; 44px
+   left; Animation (its effect grid takes the height left and scrolls inside) and Single colour right; 44px
    keys with 16px words so it fits the Echo */
 @media (min-width:601px){
   .pop.c-cmp.c-kio.c-wled .sheet{max-width:820px}
@@ -4847,6 +4864,54 @@ div.c-rd{cursor:default}
 /* a kiosk light pop-up at phone width (a kiosk dashboard opened on a phone): one column, the body scrolls (two 160px columns
    squeezed the whites, the members and the colour sliders' tracks to slivers) */
 @media (max-width:600px){.c-kp2{grid-template-columns:minmax(0,1fr);gap:16px}}
+/* the light pop-up on a phone (2026-12-02, .c-lpop, never a kiosk): fits every phone (360x720 up) without scrolling its body.
+   A 36px track for Brightness (.c-thin: a 52px cap with the number at 15px), Temperature and the colour sliders; the
+   fader's ::before (5px over and under the padding box) keeps the hit area 44px tall. 12px between blocks; the whites and your colours share one wrapping row
+   (44px colour squares, Save beside them); Hue / Saturation put the name and the value beside the track; the member chips and
+   the "In this group" rows 44px. WLED: Presets, Brightness, the Colour | Animation switch, then the tab; the face keeps one
+   height and the effect grid / palette list take what is left (each scrolls inside itself). */
+.c-hf.c-thin{height:36px;border-radius:10px}
+.c-hf.c-thin .c-fl{border-radius:7px}
+.c-hf.c-thin .c-cp{width:52px;left:calc((100% - 52px) * var(--vn));border-radius:9px}
+.c-hf.c-thin .c-cp b{font-size:15px}
+.c-hf.c-thin::before,.pop.c-lpop:not(.c-kio) .c-hf.c-tone::before{inset:-5px 0}
+.pop.c-lpop:not(.c-kio) .body{gap:12px;padding:2px 2px 4px}
+.pop.c-lpop:not(.c-kio) .c-wlg,.pop.c-lpop:not(.c-kio) .c-wan{gap:8px}
+.pop.c-lpop:not(.c-kio) .c-prs{gap:8px}
+.c-prow{display:flex;flex-wrap:wrap;gap:6px}
+.c-prow > .c-wh{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto;min-width:0;max-width:100%}
+.c-prow > .c-wh .c-k{flex:1 1 128px}
+.c-prow > .c-yc{flex:0 1 auto;gap:6px}
+.c-prow > .c-yc .c-k{flex:none;width:44px;height:44px;min-height:44px;max-width:none;padding:0}
+.c-prow > .c-yc .c-swin{width:30px;height:30px;border-radius:7px}
+.c-prow > .c-yc .c-k[data-key=save]{width:auto;padding:0 12px}
+.pop.c-lpop:not(.c-kio) .c-chips3{display:flex;flex-wrap:wrap;gap:6px}
+.pop.c-lpop:not(.c-kio) .c-chips3 .c-k{flex:1 1 auto;height:44px}
+.pop.c-lpop:not(.c-kio) .c-tones{gap:4px}
+.pop.c-lpop:not(.c-kio) .c-tl{align-items:center}.pop.c-lpop:not(.c-kio) .c-tl .c-lab{line-height:16px}
+.pop.c-lpop:not(.c-kio) .c-hf.c-tone{height:36px}
+.pop.c-lpop:not(.c-kio) .c-tchip{height:16px}
+.pop.c-lpop:not(.c-kio) .c-tones.c-hsr{grid-template-columns:minmax(0,96px) minmax(0,1fr);gap:8px 12px;align-items:center}
+.pop.c-lpop:not(.c-kio) .c-hsr .c-tl{flex-direction:column;align-items:flex-start;gap:4px;margin:0}
+.pop.c-lpop:not(.c-kio) .c-mch{min-height:46px}
+.pop.c-lpop:not(.c-kio) .c-mpk{min-height:44px}
+.pop.c-lpop:not(.c-kio) .c-rk.c-mini{height:44px}
+.c-wtabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.c-wtabs .c-k{height:44px;min-height:44px;border-radius:12px 0 0 12px}
+.c-wtabs .c-k + .c-k{border-radius:0 12px 12px 0;margin-left:-1px}
+.c-wtabs .c-k[aria-pressed=true]{z-index:1}
+.pop.c-lpop.c-wled:not(.c-kio) .sheet > .face{height:min(820px,calc(100vh - 40px))}
+.pop.c-lpop.c-wled:not(.c-kio) .body{display:flex;flex-direction:column}
+.pop.c-lpop.c-wled:not(.c-kio) .body > *{flex:none}
+.pop.c-lpop.c-wled:not(.c-kio) .body > .c-wan,.pop.c-lpop.c-wled:not(.c-kio) .body > .c-wlg:has(> .c-wpl){flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.pop.c-lpop.c-wled:not(.c-kio) .c-wan > *,.pop.c-lpop.c-wled:not(.c-kio) .c-wlg > *{flex:none}
+.pop.c-lpop.c-wled:not(.c-kio) .c-wan > .c-wfx,.pop.c-lpop.c-wled:not(.c-kio) .c-wlg > .c-wpl{flex:1 1 0;min-height:50px;max-height:none}
+@media (max-width:600px){
+  .pop.c-lpop:not(.c-kio) .sheet > .face{--p-t:12px;--p-b:14px;gap:10px;max-height:calc(100vh - 12px);max-height:calc(100dvh - 12px - env(safe-area-inset-top,0px))}
+  .pop.c-lpop.c-wled:not(.c-kio) .sheet > .face{height:calc(100vh - 12px);height:calc(100dvh - 12px - env(safe-area-inset-top,0px))}
+  /* a stop's picker stands in for Blend while it is open (as on the kiosk), so the Colour tab still fits */
+  .pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbh,.pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbl{display:none}
+}
 .pop.c-cmp.c-kio.c-rem .sheet{max-width:600px}
 .pop.c-kio .t .kick{font-size:15px}.pop.c-kio .t h2{font-size:30px;line-height:1.1}
 .pop.c-kio .close > .face{min-height:52px;font-size:18px;--p-l:18px;--p-r:18px}.pop.c-kio .acts .c-k{min-height:52px;font-size:18px}
@@ -8070,8 +8135,8 @@ register("jam-kiosk", JamKioskHome, "Jam Kiosk", "Kiosk home screen: huge clock 
    {type: custom:jam-light, entity (light.*), name?, icon?, accent? (fill when the light reports no colour),
     kicker? (pop-up kicker; default the entity's area), whites?: [{name, kelvin}, {name, kelvin}] (default Cozy 2200 /
     Clean 4000, clamped to the light's range; the per-user whites saved in the pop-up's Edit mode win), preset_entity?
-    (select.*, e.g. WLED presets: replaces the whites with preview cards), timer_script? (default script.jam_light_off_in;
-    the off-timer row hides when it does not exist), presets?: [{name, color_temp_kelvin | rgb_color, brightness_pct?}]
+    (select.*, e.g. WLED presets: replaces the whites with preview cards), timer_script? (accepted and ignored since 2026-12-02:
+    the pop-up has no off-timer row any more), presets?: [{name, color_temp_kelvin | rgb_color, brightness_pct?}]
     (extra chips in the pop-up), show_brightness?, show_color_temp? (the whites), show_color? (hue strip + your colours),
     show_members? (default true), member_bands?: "full" (default) | "corner" (group cards), tap_action? (default: open the
     pop-up), hold_action? (default: open the pop-up), size?: "kiosk" (audit 2026-11-03, opt-in: a 150px card for kiosk
@@ -8112,7 +8177,7 @@ register("jam-kiosk", JamKioskHome, "Jam Kiosk", "Kiosk home screen: huge clock 
    Shift+Enter = power, ←/→ = ±10 %.
    Pop-up (openSheet in core): 72px brightness bar, whites or preset cards, hue strip (12 bands, hs_color [hue, 90]),
    "Your colours" (per HA user: frontend/get_user_data + set_user_data key jam_colors, max 12; in memory if that fails),
-   group members (attributes.entity_id), off-timer 15/30/60 min (script.turn_on with variables {entity_id, minutes}).
+   group members (attributes.entity_id). No off-timer (2026-12-02: "Turn off in" 15/30/60 min left the pop-up; timer_script is ignored).
    Group member selection (2026-12-01, drawn by the Hi-Fi pop-up): _sel / _selIds / _selToggle / _target / _selStates /
    _selModes / _selPct: every member selected = calls to the group; a subset = one call with entity_id = the selected ids;
    none = no call. Colour temperature shows when a selected member's own supported_color_modes has color_temp (else the
@@ -8133,8 +8198,6 @@ register("jam-kiosk", JamKioskHome, "Jam Kiosk", "Kiosk home screen: huge clock 
    and the fixed swatches left the card; show_color_temp = the two whites, show_color = hue strip + your colours. */
 const COLOR_MODES = ["hs", "xy", "rgb", "rgbw", "rgbww"];
 const LIGHT_WHITES = [{name: "Cozy", kelvin: 2200}, {name: "Clean", kelvin: 4000}];
-const LIGHT_TIMERS = [[15, "15 min"], [30, "30 min"], [60, "1 h"]];
-const LIGHT_TIMER_SCRIPT = "script.jam_light_off_in";
 const LIGHT_INK = [20, 18, 16];
 /* Preset preview looks keyed by (lower-case) name: two stripe colours, or "rainbow". Others get a look from the name hash. */
 const LIGHT_LOOKS = {
@@ -8246,8 +8309,6 @@ const LIGHT_SHEET_CSS = `
   .mtrack{position:relative;height:22px;touch-action:none;cursor:ew-resize}
   .mtrack .mb{position:absolute;left:0;right:0;top:6px;height:10px;background:var(--slab2)}
   .mtrack .mb i{position:absolute;inset:0 auto 0 0}
-  .timer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-  .timer .tc{display:flex;gap:6px}
   .wt.ed > .face{padding-right:36px}
   .wt .gl{position:absolute;right:10px;top:10px;width:20px;height:20px}
   .sw.rm > .face{display:grid;place-items:center}
@@ -8278,7 +8339,7 @@ class JamLight extends JamBase {
     const c = this._config, s = stateObj(this._hass, c.entity);
     const kids = s && Array.isArray(s.attributes.entity_id) ? s.attributes.entity_id : [];
     const w = this._wled();
-    return [c.entity, ...kids, c.preset_entity, this._timerScript(), ...(w ? [w.palette, w.speed, w.intensity, w.preset] : [])].filter(Boolean);
+    return [c.entity, ...kids, c.preset_entity, ...(w ? [w.palette, w.speed, w.intensity, w.preset] : [])].filter(Boolean);
   }
   /* WLED (2026-12-01): null, or {palette, speed, intensity, preset (entity ids or null), cmd: [domain, service], hasCmd}.
      A light on the wled platform (the entity registry) or `wled: true`; `wled: false` turns it off. The siblings are the
@@ -8339,7 +8400,6 @@ class JamLight extends JamBase {
     super.connectedCallback();
     if (this._pending || this._accWait) { this._pending = false; this._render(false); }
   }
-  _timerScript() { return this._config.timer_script || LIGHT_TIMER_SCRIPT; }
   _name() { return this._config.name || friendly(this._hass, this._config.entity); }
   _memberIds(s) { const ids = s && s.attributes.entity_id; return Array.isArray(ids) ? ids : []; }
   /* Group member selection (pop-up, 2026-12-01): which members the brightness, whites / kelvin and colour controls act on.
@@ -8810,7 +8870,6 @@ class JamLight extends JamBase {
     if (Array.isArray(c.presets) && c.presets.length) this._chips(sec, a);
     if (this._hasColors(s)) { this._hue(sec, a, on); this._colors(sec, a, on); }
     if (c.show_members !== false && Array.isArray(a.entity_id) && a.entity_id.length) this._members(sec, a.entity_id);
-    if (stateObj(h, this._timerScript())) this._timer(body);
     body.scrollTop = scroll;
     if (focusK) {
       const f = body.querySelector(`[data-k="${CSS.escape(focusK)}"]`);
@@ -9017,17 +9076,6 @@ class JamLight extends JamBase {
       d.append(m);
     }
     this._sheet.body.append(d);
-  }
-  _timer(body) {
-    const c = this._config, row = el("div", "timer"), tc = el("div", "tc");
-    row.append(el("div", "label", "Off in"), tc);
-    for (const [min, label] of LIGHT_TIMERS) {
-      const k = cutKey(label, "jam-light|timer|" + min, "", "chip");
-      k.dataset.k = "t|" + min; k.setAttribute("aria-label", `Turn off in ${min} minutes`);
-      k.onclick = () => this._call("script", "turn_on", {entity_id: this._timerScript(), variables: {entity_id: c.entity, minutes: min}});
-      tc.append(k);
-    }
-    body.append(row);
   }
   getCardSize() { return 2; }
   getGridOptions() { return {columns: 6, rows: "auto", min_columns: 4}; }

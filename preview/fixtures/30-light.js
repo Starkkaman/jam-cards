@@ -61,6 +61,9 @@ jamPreview.add({
     st("light.gs_hall_2", "unavailable", {friendly_name: "Hall pair 2", supported_color_modes: ["color_temp"]}),
     st("light.gs_lamp", "on", {friendly_name: "Reading lamp", supported_color_modes: ["color_temp", "hs"], color_mode: "hs", brightness: 178,
       hs_color: [200, 70], rgb_color: [77, 190, 255], color_temp_kelvin: null, min_color_temp_kelvin: 2000, max_color_temp_kelvin: 6500}),
+    // 2026-12-02 (preview/checks/99-hifi-light-fit.js): an on / off-only light (no brightness, no colour) next to light.kitchen_lamp
+    // (colour temperature only) and light.garage (brightness only).
+    st("light.gs_onoff", "on", {friendly_name: "Porch post", supported_color_modes: ["onoff"], color_mode: "onoff"}),
     // Used by preview/fixtures/60-house.js (jam-scenes current_entity) and the jam-popup below.
     st("input_select.light_scenes", "Movie Time", {friendly_name: "Light Scenes", options: ["Normal", "Movie Time", "Vibes"]}),
   ],

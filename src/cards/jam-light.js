@@ -2,8 +2,8 @@
    {type: custom:jam-light, entity (light.*), name?, icon?, accent? (fill when the light reports no colour),
     kicker? (pop-up kicker; default the entity's area), whites?: [{name, kelvin}, {name, kelvin}] (default Cozy 2200 /
     Clean 4000, clamped to the light's range; the per-user whites saved in the pop-up's Edit mode win), preset_entity?
-    (select.*, e.g. WLED presets: replaces the whites with preview cards), timer_script? (default script.jam_light_off_in;
-    the off-timer row hides when it does not exist), presets?: [{name, color_temp_kelvin | rgb_color, brightness_pct?}]
+    (select.*, e.g. WLED presets: replaces the whites with preview cards), timer_script? (accepted and ignored since 2026-12-02:
+    the pop-up has no off-timer row any more), presets?: [{name, color_temp_kelvin | rgb_color, brightness_pct?}]
     (extra chips in the pop-up), show_brightness?, show_color_temp? (the whites), show_color? (hue strip + your colours),
     show_members? (default true), member_bands?: "full" (default) | "corner" (group cards), tap_action? (default: open the
     pop-up), hold_action? (default: open the pop-up), size?: "kiosk" (audit 2026-11-03, opt-in: a 150px card for kiosk
@@ -44,7 +44,7 @@
    Shift+Enter = power, ←/→ = ±10 %.
    Pop-up (openSheet in core): 72px brightness bar, whites or preset cards, hue strip (12 bands, hs_color [hue, 90]),
    "Your colours" (per HA user: frontend/get_user_data + set_user_data key jam_colors, max 12; in memory if that fails),
-   group members (attributes.entity_id), off-timer 15/30/60 min (script.turn_on with variables {entity_id, minutes}).
+   group members (attributes.entity_id). No off-timer (2026-12-02: "Turn off in" 15/30/60 min left the pop-up; timer_script is ignored).
    Group member selection (2026-12-01, drawn by the Hi-Fi pop-up): _sel / _selIds / _selToggle / _target / _selStates /
    _selModes / _selPct: every member selected = calls to the group; a subset = one call with entity_id = the selected ids;
    none = no call. Colour temperature shows when a selected member's own supported_color_modes has color_temp (else the
@@ -65,8 +65,6 @@
    and the fixed swatches left the card; show_color_temp = the two whites, show_color = hue strip + your colours. */
 const COLOR_MODES = ["hs", "xy", "rgb", "rgbw", "rgbww"];
 const LIGHT_WHITES = [{name: "Cozy", kelvin: 2200}, {name: "Clean", kelvin: 4000}];
-const LIGHT_TIMERS = [[15, "15 min"], [30, "30 min"], [60, "1 h"]];
-const LIGHT_TIMER_SCRIPT = "script.jam_light_off_in";
 const LIGHT_INK = [20, 18, 16];
 /* Preset preview looks keyed by (lower-case) name: two stripe colours, or "rainbow". Others get a look from the name hash. */
 const LIGHT_LOOKS = {
@@ -178,8 +176,6 @@ const LIGHT_SHEET_CSS = `
   .mtrack{position:relative;height:22px;touch-action:none;cursor:ew-resize}
   .mtrack .mb{position:absolute;left:0;right:0;top:6px;height:10px;background:var(--slab2)}
   .mtrack .mb i{position:absolute;inset:0 auto 0 0}
-  .timer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-  .timer .tc{display:flex;gap:6px}
   .wt.ed > .face{padding-right:36px}
   .wt .gl{position:absolute;right:10px;top:10px;width:20px;height:20px}
   .sw.rm > .face{display:grid;place-items:center}
@@ -210,7 +206,7 @@ class JamLight extends JamBase {
     const c = this._config, s = stateObj(this._hass, c.entity);
     const kids = s && Array.isArray(s.attributes.entity_id) ? s.attributes.entity_id : [];
     const w = this._wled();
-    return [c.entity, ...kids, c.preset_entity, this._timerScript(), ...(w ? [w.palette, w.speed, w.intensity, w.preset] : [])].filter(Boolean);
+    return [c.entity, ...kids, c.preset_entity, ...(w ? [w.palette, w.speed, w.intensity, w.preset] : [])].filter(Boolean);
   }
   /* WLED (2026-12-01): null, or {palette, speed, intensity, preset (entity ids or null), cmd: [domain, service], hasCmd}.
      A light on the wled platform (the entity registry) or `wled: true`; `wled: false` turns it off. The siblings are the
@@ -271,7 +267,6 @@ class JamLight extends JamBase {
     super.connectedCallback();
     if (this._pending || this._accWait) { this._pending = false; this._render(false); }
   }
-  _timerScript() { return this._config.timer_script || LIGHT_TIMER_SCRIPT; }
   _name() { return this._config.name || friendly(this._hass, this._config.entity); }
   _memberIds(s) { const ids = s && s.attributes.entity_id; return Array.isArray(ids) ? ids : []; }
   /* Group member selection (pop-up, 2026-12-01): which members the brightness, whites / kelvin and colour controls act on.
@@ -742,7 +737,6 @@ class JamLight extends JamBase {
     if (Array.isArray(c.presets) && c.presets.length) this._chips(sec, a);
     if (this._hasColors(s)) { this._hue(sec, a, on); this._colors(sec, a, on); }
     if (c.show_members !== false && Array.isArray(a.entity_id) && a.entity_id.length) this._members(sec, a.entity_id);
-    if (stateObj(h, this._timerScript())) this._timer(body);
     body.scrollTop = scroll;
     if (focusK) {
       const f = body.querySelector(`[data-k="${CSS.escape(focusK)}"]`);
@@ -949,17 +943,6 @@ class JamLight extends JamBase {
       d.append(m);
     }
     this._sheet.body.append(d);
-  }
-  _timer(body) {
-    const c = this._config, row = el("div", "timer"), tc = el("div", "tc");
-    row.append(el("div", "label", "Off in"), tc);
-    for (const [min, label] of LIGHT_TIMERS) {
-      const k = cutKey(label, "jam-light|timer|" + min, "", "chip");
-      k.dataset.k = "t|" + min; k.setAttribute("aria-label", `Turn off in ${min} minutes`);
-      k.onclick = () => this._call("script", "turn_on", {entity_id: this._timerScript(), variables: {entity_id: c.entity, minutes: min}});
-      tc.append(k);
-    }
-    body.append(row);
   }
   getCardSize() { return 2; }
   getGridOptions() { return {columns: 6, rows: "auto", min_columns: 4}; }
