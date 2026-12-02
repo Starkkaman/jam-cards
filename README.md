@@ -332,7 +332,7 @@ effect list scrolls inside). The palette select and the speed / intensity number
 
 Home Assistant's WLED light only sets colour 1, so the stops and Blend go to WLED's JSON API through a `rest_command` (Home
 Assistant posts it; the card calls `rest_command.wled_json` with `payload` = `{"seg": [{"id": 0, "col": [[r,g,b] x 3],
-"pal": <palette>, "fx": 65, "sx": 0, "ix": 112, "c1": 0, "o1": false, "o2": false, "o3": false}]}`: since 1.6.1 every
+"pal": <palette>, "fx": 65, "sx": 0, "ix": 112, "c1": 0, "o1": false, "o2": false, "o3": false, "frz": false}]}`: since 1.6.1 every
 gradient also switches the strip to WLED's still **Palette** effect, the only one that shows the stops as a gradient; picking
 an Animation effect leaves it). Without it the Gradient block says "Gradients need the WLED command in Home Assistant". Add it to
 `configuration.yaml` (your strip's address) and restart:
@@ -351,6 +351,10 @@ its palette, a palette another app uploaded (WLED id 72 and up) shows "Custom gr
 effect other than Solid / Palette runs the Gradient heading says "Animation running: <effect>" (the next gradient tap
 switches to the still gradient). After each send the card asks Home Assistant to refresh the sensor
 (`homeassistant.update_entity`). Without the sensor the pop-up shows the colours this browser last sent.
+Since 1.6.2 the pop-up also works on a strip another app painted LED by LED (e.g. the Huey add-on), which leaves WLED's
+segment frozen (`frz`): every gradient send carries `"frz": false`, and when the sensor reports `frz` true an effect,
+palette or preset picked in the pop-up is followed by one `{"seg": [{"id": 0, "frz": false}]}`; while frozen the Colour tab
+shows "Custom gradient from another app" with no Blend key pressed. Add `frz` to the sensor's attributes for that.
 ```yaml
 rest:
   - resource: "http://192.168.1.50/json/state"
@@ -359,7 +363,7 @@ rest:
       - name: "TV light segment"
         value_template: "{{ value_json.seg[0].fx }}"
         json_attributes_path: "$.seg[0]"
-        json_attributes: [col, pal, fx, sx, ix, c1, o1, o2, o3]
+        json_attributes: [col, pal, fx, sx, ix, c1, o1, o2, o3, frz]
 ```
 ```yaml
 type: custom:jam-light

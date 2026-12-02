@@ -18,6 +18,10 @@
 //     quiet "Custom gradient from another app" and no Blend key pressed; fx 115 = "Animation running: Blends" in the
 //     Gradient heading (one line) + the shimmer; a Blend tap sends fx 65 and the line goes at once; one
 //     homeassistant.update_entity on the sensor ~500 ms after a send; both lines fit a 360x720 phone and the kiosk;
+//   - frozen (1.6.2, __jamWledSeg.frozen: frz true, another app painted the LEDs): every gradient / Blend send carries
+//     frz: false (STILL); the Colour tab shows "Custom gradient from another app", no Blend key pressed, no "Animation
+//     running", the stops the segment's col; an effect / palette / preset picked while frozen = its HA call, then one
+//     {seg: [{id: 0, frz: false}]} through the command (not frozen: the HA call only);
 //   - Animation: search, Favourites (only names in effect_list), the effect grid (Solid first, the running effect pressed,
 //     2-3 columns, it fills the height left and scrolls inside), an effect = light.turn_on {entity_id, effect}; Speed / Intensity =
 //     number.set_value; the search filters the grid in place;
@@ -101,7 +105,7 @@ module.exports = async (page, check) => {
   };
   const isUpd = x => x.domain === "homeassistant" && x.service === "update_entity"; // the readback's refresh, checked on its own
   const act = async fn => { const n0 = await calls(); await fn(); await page.waitForTimeout(150); return (await callsFrom(n0)).filter(x => !isUpd(x)); };
-  const STILL = {fx: 65, sx: 0, ix: 112, c1: 0, o1: false, o2: false, o3: false};
+  const STILL = {fx: 65, sx: 0, ix: 112, c1: 0, o1: false, o2: false, o3: false, frz: false};
   // the segment sensor's state (attributes; null = unavailable), then the open card gets a new hass (a state update)
   const setSeg = (p, attrs) => p.evaluate(async attrs => {
     const h = window.__hass, id = "sensor.wl_strip_segment", o = h.states[id];
@@ -298,6 +302,43 @@ module.exports = async (page, check) => {
   await click(page, '[data-key="wl:b4"]'); await page.waitForTimeout(800);
   const bareUp = (await callsFrom(n1)).filter(isUpd);
   check(!bareUp.length, `wled readback: no segment sensor -> no update_entity (${j(bareUp)})`);
+  // ---- frozen (1.6.2): another app painted the strip LED by LED ----
+  await setSeg(page, SEG.frozen);
+  check(await open(page, W), "wled frozen: the pop-up opens");
+  v = await view(page);
+  nt = await notes();
+  sws = await swc();
+  check(nt.cus && nt.cus.t === "Custom gradient from another app" && !nt.cus.out && !/\*/.test(v.blend) && v.blend.split(",").length === 4 && !nt.run &&
+    j(sws) === j(SEG.frozen.col.map(x => rgbS(x.slice(0, 3)))),
+    `wled frozen: frz true -> "Custom gradient from another app", no Blend key pressed, no "Animation running", the stops the segment's col (${j({nt, b: v.blend, sws})})`);
+  c = await act(() => click(page, '[data-key="wl:b4"]'));
+  p0 = c[0] && pay(c[0]);
+  check(c.length === 1 && c[0].service === "wled_json" && p0 && p0.seg[0].frz === false && p0.seg[0].fx === 65 && p0.seg[0].pal === 4,
+    `wled frozen: a Blend tap sends frz: false with the gradient (${j(p0)})`);
+  await click(page, '[data-key="wl:stop0"]'); await page.waitForTimeout(100);
+  c = await act(() => click(page, '[data-key="wl:w2200"]'));
+  p0 = c[0] && pay(c[0]);
+  check(c.length === 1 && p0 && p0.seg[0].frz === false && Array.isArray(p0.seg[0].col), `wled frozen: a stop sends frz: false with the gradient (${j(p0)})`);
+  const UNF = j({seg: [{id: 0, frz: false}]});
+  await setSeg(page, SEG.frozen);
+  check(await open(page, W), "wled frozen: the pop-up opens again (nothing held)");
+  await toTab(page, "anim");
+  c = await act(() => click(page, '[data-key="wl:e:Fireworks"]'));
+  check(c.length === 2 && c[0].domain === "light" && c[0].service === "turn_on" && c[0].data.effect === "Fireworks" &&
+    c[1].domain === "rest_command" && c[1].service === "wled_json" && c[1].data.payload === UNF,
+    `wled frozen: an effect -> light.turn_on, then one rest_command {seg: [{id: 0, frz: false}]} (${j(c)})`);
+  await toTab(page, "colour");
+  c = await act(() => click(page, '[data-key="p:Movie"]'));
+  check(c.length === 2 && c[0].domain === "select" && c[0].data.option === "Movie" && c[1].service === "wled_json" && c[1].data.payload === UNF,
+    `wled frozen: a preset -> select.select_option, then the unfreeze (${j(c)})`);
+  await click(page, '[data-key="wl:more"]'); await page.waitForTimeout(100);
+  c = await act(() => click(page, '[data-key="wl:p:Ocean"]'));
+  check(c.length === 2 && c[0].domain === "select" && c[0].data.option === "Ocean" && c[1].service === "wled_json" && c[1].data.payload === UNF,
+    `wled frozen: a palette in the list -> select.select_option, then the unfreeze (${j(c)})`);
+  await setSeg(page, SEG.still);
+  c = await act(() => click(page, '[data-key="wl:p:Party"]'));
+  check(c.length === 1 && c[0].domain === "select", `wled not frozen: a palette -> select.select_option only (${j(c)})`);
+  await click(page, '[data-key="wl:more"]'); await page.waitForTimeout(100);
   // a 360x720 phone with both lines (custom palette + an animation): the pop-up still fits
   {
     const pp = await page.context().browser().newPage({viewport: {width: 360, height: 720}});

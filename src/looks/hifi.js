@@ -587,14 +587,17 @@
   /* What the pop-up shows of the WLED device now: palette (name, options, index of a name), effect, speed, intensity.
      1.6.1, with a segment sensor (card._wlSeg: the strip's real segment 0): the palette from its pal (custom = a palette
      another app uploaded, id >= 72: no name, a quiet note), run = the animation running instead of the still gradient
-     (fx not 0 / 65, while on: the light's effect name, else "effect <fx>"); what was just sent wins for 2.5 s. */
+     (fx not 0 / 65, while on: the light's effect name, else "effect <fx>"); what was just sent wins for 2.5 s.
+     1.6.2: a frozen segment (frz true: another app painted the LEDs one by one) counts as custom too (the note, no Blend key
+     pressed, the stops still its col) and runs no animation (fx no longer drives the LEDs). */
   const WL_STILL_FX = [0, 65], WL_CUSTOM = 72;
   function wlNow(card, wl, s) {
     const h = card._hass, ps = wl.palette && stateObj(h, wl.palette), ok = x => !!x && !dead({state: x.state === "unknown" ? "x" : x.state});
     const opts = ok(ps) && Array.isArray(ps.attributes.options) ? ps.attributes.options.map(String) : [];
     const seg = card._wlSeg ? card._wlSeg() : null, sent = card._wlHeld && Date.now() - card._wlHeld.t < WL_HOLD ? card._wlHeld : null;
     const palHeld = wlHeld(card._wlPal, "name"), palN = sent && sent.pal != null ? sent.pal : seg ? seg.pal : null;
-    const custom = palHeld == null && palN != null && palN >= WL_CUSTOM;
+    const frozen = !!(seg && seg.frz) && !sent && palHeld == null;
+    const custom = frozen || (palHeld == null && palN != null && palN >= WL_CUSTOM);
     const nameAt = i => (opts.length ? opts[i] ?? "" : Object.keys(WL_BLEND_IDX).find(k => WL_BLEND_IDX[k] === i) || "");
     const pal = palHeld ?? (palN != null ? (custom ? "" : nameAt(palN)) : ok(ps) ? String(ps.state) : "");
     const idx = name => { const i = opts.indexOf(name); return i >= 0 ? i : opts.length ? -1 : WL_BLEND_IDX[name] ?? -1; };
@@ -604,7 +607,7 @@
     if (seg && on) {
       const fxT = wlHeld(card._wlFx, "t"); // an effect picked here vs a gradient just sent: the newer one
       if (fxT != null && !(sent && sent.t >= fxT)) run = still(fx) ? null : fx;
-      else if (!sent && !WL_STILL_FX.includes(seg.fx)) run = a.effect && !still(a.effect) ? String(a.effect) : "effect " + seg.fx;
+      else if (!sent && !frozen && !WL_STILL_FX.includes(seg.fx)) run = a.effect && !still(a.effect) ? String(a.effect) : "effect " + seg.fx;
     }
     const num = (id, held) => { const n = id && stateObj(h, id), v = wlHeld(held, "v"); return v != null ? v : ok(n) && isFinite(Number(n.state)) ? Math.round(Number(n.state)) : null; };
     const attr = (id, k, d) => { const n = id && stateObj(h, id); return n && isFinite(Number(n.attributes[k])) ? Number(n.attributes[k]) : d; };
@@ -700,14 +703,14 @@
       // Echo's 601px)
       const bh = ce("div", "bh wbh"), full = !!(more && card._wlMore);
       bh.append(lab(full ? "All palettes" : "Blend"));
-      if (now.custom && !full) bh.append(ce("span", "note wcus", "Custom gradient from another app")); // 1.6.1: no Blend key pressed
+      if (now.custom && !full) bh.append(ce("span", "note wcus", "Custom gradient from another app")); // 1.6.1: no Blend key pressed (1.6.2: also frozen)
       bh.append(more || ce("span"));
       if (!(kio && pk0(si))) box.append(bh);
       if (!full && !(kio && pk0(si))) box.append(bl);
     }
     if (more && card._wlMore) {
       const pl = ce("div", "wpl"); pl.setAttribute("role", "group"); pl.setAttribute("aria-label", "Palettes"); pl.dataset.scroll = "pal";
-      for (const o of now.opts) pl.append(key(o, null, () => { card._wlPal = {name: o, t: Date.now()}; jamCall(card, card._hass, "select", "select_option", {entity_id: wl.palette, option: o}); fillPop(card); },
+      for (const o of now.opts) pl.append(key(o, null, () => { card._wlPal = {name: o, t: Date.now()}; jamCall(card, card._hass, "select", "select_option", {entity_id: wl.palette, option: o}); card._wlUnfreeze(); fillPop(card); },
         {key: "wl:p:" + o, pressed: now.pal === o}));
       box.append(pl);
     }
@@ -717,7 +720,7 @@
      Speed and Intensity (number.set_value through the fader's throttle). */
   function wlAnimation(card, wl, s, now) {
     const c = card._config, box = blk("Animation"); box.classList.add(C("wan"));
-    const pickFx = name => { card._wlFx = {name, t: Date.now()}; jamCall(card, card._hass, "light", "turn_on", {entity_id: c.entity, effect: name}); fillPop(card); };
+    const pickFx = name => { card._wlFx = {name, t: Date.now()}; jamCall(card, card._hass, "light", "turn_on", {entity_id: c.entity, effect: name}); card._wlUnfreeze(); fillPop(card); };
     const has = new Set(now.list), cur = lc(now.fx);
     if (now.list.length) {
       const q = ce("input", "wq"); q.type = "search"; q.placeholder = "Search effects"; q.setAttribute("aria-label", "Search effects");
@@ -820,7 +823,7 @@
     if (ps && !dead({state: ps.state === "unknown" ? "x" : ps.state}) && Array.isArray(ps.attributes.options)) {
       // WLED presets: one key per option of the select (the one running presses in); the light's own select, never dimmed
       const g = ce("div", "chips3"); g.setAttribute("role", "group"); g.setAttribute("aria-label", "WLED presets");
-      for (const o of ps.attributes.options) g.append(key(o, null, () => jamCall(card, card._hass, "select", "select_option", {entity_id: pent, option: o}),
+      for (const o of ps.attributes.options) g.append(key(o, null, () => { jamCall(card, card._hass, "select", "select_option", {entity_id: pent, option: o}); if (wl && card._wlUnfreeze) card._wlUnfreeze(); },
         {pressed: lc(ps.state) === lc(o), key: "p:" + o}));
       pgEl = g;
     }

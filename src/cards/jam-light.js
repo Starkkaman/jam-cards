@@ -65,6 +65,9 @@
    custom palette (pal >= 72, another app's) a quiet "Custom gradient from another app", fx not 0 / 65 while on "Animation
    running: <the light's effect, else effect N>" in the Gradient heading; each send calls homeassistant.update_entity on it
    once ~500 ms after the burst. Without one: the stops this browser last sent (localStorage), as before.
+   Frozen (1.6.2): an app that paints the LEDs one by one (Huey) leaves segment 0 frozen (frz true; col / fx no longer drive
+   it): every JSON send carries frz: false; an effect, palette or preset picked in the pop-up (through HA) is followed by one
+   {seg: [{id: 0, frz: false}]} when the readback's frz is true; while frozen the Colour tab shows the custom-gradient note.
    Edit key in the pop-up header (when it shows whites or your colours): each white gets a pencil (tap = edit: name field +
    kelvin slider within the light's range, saved per HA user via set_user_data key jam_whites = {entity_id: [{name,
    kelvin}, {name, kelvin}]}); each saved colour gets an × (tap = remove from jam_colors); the + is hidden; Done leaves.
@@ -90,7 +93,7 @@ let LIGHT_COLORS = null, LIGHT_COLORS_LOAD = null, LIGHT_WHITES_SAVED = null;
 const WLED_STOPS_KEY = "jam-wled-stops", WLED_STOPS_DEFAULT = [[255, 175, 84], [255, 106, 0], [255, 0, 85]];
 const WLED_CMD = "rest_command.wled_json";
 /* Sent with every gradient (1.6.1): the "Palette" effect, one still spread of the palette across the strip. */
-const WLED_STILL = {fx: 65, sx: 0, ix: 112, c1: 0, o1: false, o2: false, o3: false};
+const WLED_STILL = {fx: 65, sx: 0, ix: 112, c1: 0, o1: false, o2: false, o3: false, frz: false}; // 1.6.2: frz false unfreezes a strip another app painted per LED
 let WLED_STOPS = null;
 function wledStops() {
   if (WLED_STOPS) return WLED_STOPS;
@@ -265,8 +268,9 @@ class JamLight extends JamBase {
     this._wlSegK = {id: c.entity, seg, t: Date.now()};
     return seg;
   }
-  /* The segment as its sensor reports it: {id, col (3 x [r, g, b]) or null, pal, fx, sx, ix} (numbers), or null (no sensor,
-     offline, or not that shape). */
+  /* The segment as its sensor reports it: {id, col (3 x [r, g, b]) or null, pal, fx, sx, ix} (numbers), frz (1.6.2: true =
+     frozen, another app painted the LEDs one by one; col / fx no longer drive them), or null (no sensor, offline, or not
+     that shape). */
   _wlSeg() {
     const id = this._wled() ? this._wlSegId() : null, s = id && stateObj(this._hass, id);
     if (!s || ["unavailable", "unknown"].includes(s.state)) return null;
@@ -274,7 +278,7 @@ class JamLight extends JamBase {
     const col = Array.isArray(a.col) ? a.col.slice(0, 3).map(wledRgb) : [];
     const fx = n(a.fx) ?? n(s.state), pal = n(a.pal);
     if (fx == null || pal == null) return null;
-    return {id, col: col.length === 3 && col.every(Boolean) ? col : null, pal, fx, sx: n(a.sx), ix: n(a.ix)};
+    return {id, col: col.length === 3 && col.every(Boolean) ? col : null, pal, fx, sx: n(a.sx), ix: n(a.ix), frz: a.frz === true || a.frz === "true" || a.frz === 1};
   }
   /* The three gradient stops: what was just sent (2.5 s, until the strip reports it), else the segment sensor's col (the
      strip's real colours), else colour 1 = the light's own colour while it is on (else the one last sent), 2 and 3 = the
@@ -305,6 +309,19 @@ class JamLight extends JamBase {
     Object.assign(seg, WLED_STILL);
     this._wlSetStops(seg.col);
     Object.assign(this._wlHeld, {pal: seg.pal, fx: WLED_STILL.fx}); // held with the stops: the pop-up shows what was sent
+    this._wlRead();
+    return this._call(w.cmd[0], w.cmd[1], {payload: JSON.stringify({seg: [seg]})});
+  }
+  /* 1.6.2: after an effect / palette / preset picked in the pop-up (those go through HA): when the readback says segment 0
+     is frozen (frz true), one {seg: [{id: 0, frz: false}]} through the same JSON command, so the pick shows on the strip. */
+  _wlUnfreeze() {
+    const w = this._wled(), seg = w && w.hasCmd ? this._wlSeg() : null;
+    if (!seg || !seg.frz) return null;
+    this._wlRead();
+    return this._call(w.cmd[0], w.cmd[1], {payload: JSON.stringify({seg: [{id: 0, frz: false}]})});
+  }
+  /* homeassistant.update_entity on the segment sensor ~500 ms after the last send of a burst. */
+  _wlRead() {
     const sid = this._wlSegId();
     if (sid) {
       clearTimeout(this._wlUpd);
@@ -314,7 +331,6 @@ class JamLight extends JamBase {
         if (h && typeof h.callService === "function") Promise.resolve().then(() => h.callService("homeassistant", "update_entity", {entity_id: sid})).catch(() => { /* the sensor's own poll catches up */ });
       }, 500);
     }
-    return this._call(w.cmd[0], w.cmd[1], {payload: JSON.stringify({seg: [seg]})});
   }
   /* Detached mid-press or mid-drag (view switch): no pointerup will come, so drop the press (hold timer, drag flags);
      otherwise every later render would wait for a drag end. The deferred render runs on re-attach. */
