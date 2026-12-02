@@ -8,9 +8,16 @@
 //     colour" (Temperature + Colour), closed by default; Animation = the effects (preview/checks/99-hifi-light-fit.js: both tabs fit every phone);
 //   - Gradient: a 44-dot strip preview (stop 1 at the left, stop 3 at the right), three stops; a stop opens the compact
 //     picker (a hue strip, whites, your colours): keys = one rest_command call 250 ms after the burst, a drag sends at most
-//     every 300 ms (>= 250 ms apart) and once on release; payload = {seg: [{id: 0, col: [3 stops], pal: the Blend index}]};
-//     a Blend chip = one call with col + its palette index (the select's option order); More palettes = a scrolling list of
-//     every palette, one = select.select_option on the palette select;
+//     every 300 ms (>= 250 ms apart) and once on release; payload = {seg: [{id: 0, col: [3 stops], pal: the Blend index,
+//     fx: 65, sx: 0, ix: 112, c1: 0, o1: false, o2: false, o3: false}]} (1.6.1: the still "Palette" effect, one spread);
+//     a Blend chip = one call with col + its palette index (the select's option order) on the same effect; More palettes =
+//     a scrolling list of every palette, one = select.select_option on the palette select;
+//   - readback (1.6.1, sensor.wl_strip_segment "TV strip segment", window.__jamWledSeg): found by its shape + friendly name
+//     (config segment_entity wins, a strip without one has none); the stop keys and the preview show its col, not this
+//     browser's localStorage (offline sensor: localStorage again); the pressed Blend key follows its pal; pal 200 = the
+//     quiet "Custom gradient from another app" and no Blend key pressed; fx 115 = "Animation running: Blends" in the
+//     Gradient heading (one line) + the shimmer; a Blend tap sends fx 65 and the line goes at once; one
+//     homeassistant.update_entity on the sensor ~500 ms after a send; both lines fit a 360x720 phone and the kiosk;
 //   - Animation: search, Favourites (only names in effect_list), the effect grid (Solid first, the running effect pressed,
 //     2-3 columns, it fills the height left and scrolls inside), an effect = light.turn_on {entity_id, effect}; Speed / Intensity =
 //     number.set_value; the search filters the grid in place;
@@ -92,7 +99,17 @@ module.exports = async (page, check) => {
     for (const k of keys) await p.keyboard.press(k);
     await p.waitForTimeout(400);
   };
-  const act = async fn => { const n0 = await calls(); await fn(); await page.waitForTimeout(150); return callsFrom(n0); };
+  const isUpd = x => x.domain === "homeassistant" && x.service === "update_entity"; // the readback's refresh, checked on its own
+  const act = async fn => { const n0 = await calls(); await fn(); await page.waitForTimeout(150); return (await callsFrom(n0)).filter(x => !isUpd(x)); };
+  const STILL = {fx: 65, sx: 0, ix: 112, c1: 0, o1: false, o2: false, o3: false};
+  // the segment sensor's state (attributes; null = unavailable), then the open card gets a new hass (a state update)
+  const setSeg = (p, attrs) => p.evaluate(async attrs => {
+    const h = window.__hass, id = "sensor.wl_strip_segment", o = h.states[id];
+    h.states = {...h.states, [id]: {...o, state: attrs ? String(attrs.fx) : "unavailable", attributes: attrs || {friendly_name: o.attributes.friendly_name}, last_updated: new Date().toISOString()}};
+    if (window.__wl && window.__wl.card) window.__wl.card.hass = {...h};
+    await new Promise(r => setTimeout(r, 200));
+  }, attrs);
+  const SEG = await page.evaluate(() => window.__jamWledSeg);
   const pay = c => { try { return JSON.parse(c.data.payload); } catch (e) { return null; } };
   const rgbS = a => `rgb(${a.join(", ")})`;
   const shot = async (p, name) => {
@@ -128,7 +145,11 @@ module.exports = async (page, check) => {
   check(v.blend === "Color Gradient*,Colors 1&2,Colors Only,Color 1" && v.more && !v.pals,
     `wled: Blend = the four colour palettes, "* Color Gradient" pressed; More palettes closed (${v.blend})`);
   check(!v.small.length && v.minText >= 15 && v.minLab >= 12, `wled Colour: every key >= 44px, words >= 15px, labels >= 12px (${j({small: v.small, t: v.minText, l: v.minLab})})`);
-  check(v.moving && v.anim === "c-wl-sh", `wled: the strip shimmers while a moving effect (Blends) runs (${j({m: v.moving, a: v.anim})})`);
+  check(!v.moving, `wled: the segment on the still Palette effect (fx 65): no shimmer, whatever the light's effect says (${j({m: v.moving})})`);
+  await setSeg(page, SEG.blends);
+  v = await view(page);
+  check(v.moving && v.anim === "c-wl-sh", `wled: the strip shimmers while a moving effect (segment fx 115, Blends) runs (${j({m: v.moving, a: v.anim})})`);
+  await setSeg(page, SEG.still);
   await shot(page, "wled-desktop-dark.png");
   await toTab(page, "anim");
   v = await view(page); tb = await tabs(page);
@@ -147,8 +168,8 @@ module.exports = async (page, check) => {
   c = await act(() => press(page, '[data-key="wl:hue"]', ["End"]));
   let p0 = c[0] && pay(c[0]);
   check(c.length === 1 && c[0].domain === "rest_command" && c[0].service === "wled_json" && Object.keys(c[0].data).join() === "payload" && p0 &&
-    j(p0) === j({seg: [{id: 0, col: [[255, 175, 84], [255, 0, 0], [255, 0, 85]], pal: 4}]}),
-    `wled: a stop's hue (End = 360°) -> one rest_command.wled_json {payload: {seg: [{id: 0, col: [stop 1, red, stop 3], pal: 4}]}} (${j(c.map(x => x.data))})`);
+    j(p0) === j({seg: [{id: 0, col: [[255, 175, 84], [255, 0, 0], [255, 0, 85]], pal: 4, ...STILL}]}),
+    `wled: a stop's hue (End = 360°) -> one rest_command.wled_json {payload: {seg: [{id: 0, col: [stop 1, red, stop 3], pal: 4, fx: 65, sx: 0, ix: 112, c1: 0, o1-o3: false}]}} (${j(c.map(x => x.data))})`);
   v = await view(page);
   const sw1 = await page.evaluate(() => getComputedStyle(window.__wl.sr.querySelector('[data-key="wl:stop1"] .c-wsc')).backgroundColor);
   check(v.picker && sw1 === rgbS([255, 0, 0]) && v.mid !== rgbS([255, 106, 0]), `wled: the stop and the preview show the new colour 2 (${j({sw1, mid: v.mid})})`);
@@ -174,8 +195,9 @@ module.exports = async (page, check) => {
   // Blend chip -> one call with col + that palette's index (the select's option order)
   c = await act(() => click(page, '[data-key="wl:b3"]'));
   p0 = c[0] && pay(c[0]);
-  check(c.length === 1 && c[0].service === "wled_json" && p0 && p0.seg[0].pal === 3 && p0.seg[0].id === 0 && Array.isArray(p0.seg[0].col) && p0.seg[0].col.length === 3,
-    `wled: the "Colors 1&2" Blend chip -> one rest_command with col (3 stops) + pal 3 (${j(p0)})`);
+  check(c.length === 1 && c[0].service === "wled_json" && p0 && p0.seg[0].pal === 3 && p0.seg[0].id === 0 && Array.isArray(p0.seg[0].col) && p0.seg[0].col.length === 3 &&
+    Object.entries(STILL).every(([k, x]) => p0.seg[0][k] === x),
+    `wled: the "Colors 1&2" Blend chip -> one rest_command with col (3 stops) + pal 3 on the still Palette effect (fx 65, sx 0, ix 112, c1 0, o1-o3 false) (${j(p0)})`);
   v = await view(page);
   check(/Colors 1&2\*/.test(v.blend), `wled: the picked Blend chip presses in (${v.blend})`);
   // More palettes -> the list, one -> select.select_option
@@ -213,11 +235,90 @@ module.exports = async (page, check) => {
   v = await view(page);
   check(v.oneOpen === "true" && v.ct && v.hs, `wled: "Single colour" opens on Temperature + Colour (${j({o: v.oneOpen, ct: v.ct, hs: v.hs})})`);
 
+  // ---- readback: the segment sensor (a fresh card, nothing held) ----
+  const rb = await page.evaluate(() => {
+    const mk = (entity, extra = {}) => { const e = document.createElement("jam-light"); e.setConfig({type: "custom:jam-light", entity, ...extra}); e.hass = window.__hass; return [e._wlSegId(), (e._wlSeg() || {}).fx]; };
+    let bad = "";
+    try { document.createElement("jam-light").setConfig({type: "custom:jam-light", entity: "light.wl_strip", segment_entity: "light.x"}); } catch (e) { bad = e.message; }
+    return {auto: mk("light.wl_strip"), cfg: mk("light.wl_strip", {segment_entity: "sensor.other_segment"}), bare: mk("light.wl_bare"), bad};
+  });
+  check(rb.auto[0] === "sensor.wl_strip_segment" && rb.auto[1] === 65 && rb.cfg[0] === "sensor.other_segment" && rb.bare[0] === null && /segment_entity must be a sensor/.test(rb.bad),
+    `wled readback: the segment sensor is found by its shape + "TV strip segment", config segment_entity wins, the bare strip has none, a non-sensor is refused (${j(rb)})`);
+  const SEGC = [[0, 80, 255, 0], [0, 200, 120, 0], [255, 255, 255, 0]];
+  await setSeg(page, {...SEG.still, col: SEGC, pal: 3});
+  check(await open(page, W), "wled readback: the pop-up opens");
+  v = await view(page);
+  const ls = await page.evaluate(() => JSON.parse(localStorage.getItem("jam-wled-stops") || "{}")["light.wl_strip"]);
+  const swc = () => page.evaluate(() => [...window.__wl.sr.querySelectorAll(".c-wst .c-wsc")].map(n => getComputedStyle(n).backgroundColor));
+  let sws = await swc();
+  check(j(sws) === j(SEGC.map(x => rgbS(x.slice(0, 3)))) && v.first === rgbS([0, 80, 255]) && v.last === rgbS([0, 200, 120]) && j(ls) !== j(SEGC.map(x => x.slice(0, 3))),
+    `wled readback: the stop keys and the preview show the segment's col, not this browser's stops (${j({sws, a: v.first, z: v.last, ls})})`);
+  check(v.blend === "Color Gradient,Colors 1&2*,Colors Only,Color 1" && !(await page.evaluate(() => !!window.__wl.sr.querySelector(".c-wrun, .c-wcus"))),
+    `wled readback: the pressed Blend key follows the segment's pal (3 = Colors 1&2; the select says Color Gradient), no notes (${v.blend})`);
+  await setSeg(page, {...SEG.still, col: SEGC, pal: 5});
+  v = await view(page);
+  check(v.blend === "Color Gradient,Colors 1&2,Colors Only*,Color 1", `wled readback: a new pal (5) moves the pressed Blend key (${v.blend})`);
+  const notes = () => page.evaluate(() => {
+    const sr = window.__wl.sr, m = sel => { const n = sr.querySelector(sel); if (!n || !n.offsetParent) return null; const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
+      return {t: n.textContent, fs: parseFloat(cs.fontSize), h: Math.round(r.height), lh: parseFloat(cs.lineHeight) || 0, out: r.right > n.parentElement.getBoundingClientRect().right + 1}; };
+    return {run: m(".c-wlg .c-wrun"), cus: m(".c-wlg .c-wcus")};
+  });
+  await setSeg(page, {...SEG.still, col: SEGC, pal: 200});
+  v = await view(page);
+  let nt = await notes();
+  check(nt.cus && nt.cus.t === "Custom gradient from another app" && nt.cus.fs >= 13 && !nt.cus.out && !/\*/.test(v.blend) && v.blend.split(",").length === 4 && !nt.run,
+    `wled readback: a custom palette (pal 200) -> the quiet "Custom gradient from another app", no Blend key pressed (${j({nt, b: v.blend})})`);
+  await setSeg(page, null);
+  sws = await swc();
+  check(j(sws) === j(ls.map(x => rgbS(x))) || j(sws.slice(1)) === j(ls.slice(1).map(x => rgbS(x))),
+    `wled readback: the sensor offline -> the stops this browser last sent again (${j({sws, ls})})`);
+  await setSeg(page, {...SEG.blends});
+  v = await view(page);
+  nt = await notes();
+  check(nt.run && nt.run.t === "Animation running: Blends" && nt.run.fs >= 13 && nt.run.h <= Math.ceil(nt.run.lh) + 1 && !nt.run.out && v.blocks === "Brightness,Presets,Gradient,Single colour" &&
+    v.blend === "Color Gradient*,Colors 1&2,Colors Only,Color 1" && v.moving,
+    `wled readback: fx 115 -> one line "Animation running: Blends" in the Gradient heading of the Colour tab, the shimmer (${j({nt: nt.run, b: v.blocks, m: v.moving})})`);
+  await page.evaluate(() => { const s = window.__hass.states["light.wl_strip"]; window.__hass.states = {...window.__hass.states, "light.wl_strip": {...s, attributes: {...s.attributes, effect: undefined}}}; window.__wl.card.hass = {...window.__hass}; });
+  await page.waitForTimeout(200);
+  nt = await notes();
+  check(nt.run && nt.run.t === "Animation running: effect 115", `wled readback: no effect name on the light -> "effect 115" (${j(nt.run)})`);
+  await page.evaluate(() => { const s = window.__hass.states["light.wl_strip"]; window.__hass.states = {...window.__hass.states, "light.wl_strip": {...s, attributes: {...s.attributes, effect: "Blends"}}}; window.__wl.card.hass = {...window.__hass}; });
+  const n0 = await calls();
+  c = await act(() => click(page, '[data-key="wl:b4"]'));
+  p0 = c[0] && pay(c[0]);
+  nt = await notes();
+  check(c.length === 1 && p0 && Object.entries(STILL).every(([k, x]) => p0.seg[0][k] === x) && p0.seg[0].pal === 4 && !nt.run,
+    `wled readback: the next gradient tap sends the still Palette effect (fx 65) and the "Animation running" line goes (${j({p0, nt})})`);
+  await page.waitForTimeout(700);
+  const all = await callsFrom(n0), sent = all.find(x => x.service === "wled_json"), up = all.filter(isUpd);
+  check(up.length === 1 && up[0].data.entity_id === "sensor.wl_strip_segment" && Object.keys(up[0].data).length === 1 && sent && up[0].t - sent.t >= 400 && up[0].t - sent.t <= 900,
+    `wled readback: one homeassistant.update_entity {entity_id: the segment sensor} ~500 ms after the send (${j(up.map(x => [x.data, Math.round(x.t - (sent ? sent.t : 0))]))})`);
+  check(await open(page, "light.wl_bare"), "wled readback: the bare strip's pop-up opens");
+  const n1 = await calls();
+  await click(page, '[data-key="wl:b4"]'); await page.waitForTimeout(800);
+  const bareUp = (await callsFrom(n1)).filter(isUpd);
+  check(!bareUp.length, `wled readback: no segment sensor -> no update_entity (${j(bareUp)})`);
+  // a 360x720 phone with both lines (custom palette + an animation): the pop-up still fits
+  {
+    const pp = await page.context().browser().newPage({viewport: {width: 360, height: 720}});
+    pp.on("pageerror", onErr);
+    await pp.goto(page.url()); await pp.waitForFunction(() => window.__ready); await pp.waitForTimeout(500);
+    await setSeg(pp, {...SEG.blends, pal: 200});
+    check(await open(pp, W), "wled readback 360x720: the pop-up opens");
+    const pv = await view(pp), pn = await pp.evaluate(() => [".c-wrun", ".c-wcus"].map(s => { const n = window.__wl.sr.querySelector(s); return n && n.offsetParent ? Math.round(n.getBoundingClientRect().height) : 0; }));
+    check(pv.bodyScroll <= 1 && pv.face[0] >= 0 && pv.face[1] <= pv.face[2] && pn[0] > 0 && pn[0] <= 17 && pn[1] > 0 && pn[1] <= 44 && !pv.small.length,
+      `wled readback 360x720: both lines (one line / at most two in the Blend row) and the pop-up fits, no body scroll (${j({bs: pv.bodyScroll, face: pv.face, pn, small: pv.small})})`);
+    await pp.close();
+  }
+  await setSeg(page, SEG.still);
+
   // reduced motion: no shimmer; Solid: no shimmer
   await page.emulateMedia({reducedMotion: "reduce"});
   check(await open(page, W), "wled: the pop-up opens with reduced motion");
+  await setSeg(page, SEG.blends);
   v = await view(page);
   check(!v.moving && v.anim === "none", `wled: no shimmer with reduced motion (${j({m: v.moving, a: v.anim})})`);
+  await setSeg(page, SEG.still);
   await page.emulateMedia({reducedMotion: "no-preference"});
   check(await open(page, "light.wl_bare"), "wled: the bare strip's pop-up opens");
   v = await view(page);
@@ -280,6 +381,11 @@ module.exports = async (page, check) => {
     await click(kp, '[data-key="wl:stop0"]'); await click(kp, '[data-key="wl:more"]'); await kp.waitForTimeout(150);
     k = await kv();
     check(k.pals === 24 && k.palScroll && k.bodyScroll <= 1 && !k.cols2.over.length, `wled kiosk ${w}x${h}: More palettes open still fits, the list scrolls inside (${j({bs: k.bodyScroll, over: k.cols2.over, ps: k.palScroll})})`);
+    await click(kp, '[data-key="wl:more"]'); await setSeg(kp, {...SEG.blends, pal: 200});
+    k = await kv();
+    const kn = await kp.evaluate(() => [".c-wrun", ".c-wcus"].map(s => { const n = window.__wl.sr.querySelector(s); return n && n.offsetParent ? [n.textContent, parseFloat(getComputedStyle(n).fontSize)] : null; }));
+    check(kn[0] && kn[1] && kn[0][1] >= 15 && kn[1][1] >= 15 && k.bodyScroll <= 1 && !k.cols2.over.length && k.minText >= 15,
+      `wled kiosk ${w}x${h}: "Animation running" + the custom palette line (>= 15px) still fit (${j({kn, bs: k.bodyScroll, over: k.cols2.over})})`);
     await kp.close();
   }
 

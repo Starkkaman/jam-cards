@@ -332,7 +332,9 @@ effect list scrolls inside). The palette select and the speed / intensity number
 
 Home Assistant's WLED light only sets colour 1, so the stops and Blend go to WLED's JSON API through a `rest_command` (Home
 Assistant posts it; the card calls `rest_command.wled_json` with `payload` = `{"seg": [{"id": 0, "col": [[r,g,b] x 3],
-"pal": <palette>}]}`). Without it the Gradient block says "Gradients need the WLED command in Home Assistant". Add it to
+"pal": <palette>, "fx": 65, "sx": 0, "ix": 112, "c1": 0, "o1": false, "o2": false, "o3": false}]}`: since 1.6.1 every
+gradient also switches the strip to WLED's still **Palette** effect, the only one that shows the stops as a gradient; picking
+an Animation effect leaves it). Without it the Gradient block says "Gradients need the WLED command in Home Assistant". Add it to
 `configuration.yaml` (your strip's address) and restart:
 ```yaml
 rest_command:
@@ -342,7 +344,23 @@ rest_command:
     content_type: "application/json"
     payload: "{{ payload }}"
 ```
-HA does not report colours 2 and 3: the pop-up shows the ones this browser last sent.
+HA does not report colours 2 and 3. Since 1.6.1 the pop-up reads the strip's real segment back from a REST sensor on the
+same address (`segment_entity`, or found by itself: a sensor whose friendly name starts with the light's, e.g. "TV light
+segment", with `col`, `pal` and `fx` attributes): the stops and the preview show its colours, the pressed Blend key follows
+its palette, a palette another app uploaded (WLED id 72 and up) shows "Custom gradient from another app", and while an
+effect other than Solid / Palette runs the Gradient heading says "Animation running: <effect>" (the next gradient tap
+switches to the still gradient). After each send the card asks Home Assistant to refresh the sensor
+(`homeassistant.update_entity`). Without the sensor the pop-up shows the colours this browser last sent.
+```yaml
+rest:
+  - resource: "http://192.168.1.50/json/state"
+    scan_interval: 10
+    sensor:
+      - name: "TV light segment"
+        value_template: "{{ value_json.seg[0].fx }}"
+        json_attributes_path: "$.seg[0]"
+        json_attributes: [col, pal, fx, sx, ix, c1, o1, o2, o3]
+```
 ```yaml
 type: custom:jam-light
 entity: light.living_room
@@ -367,6 +385,7 @@ entity: light.living_room
 | `wled` | `true`: the WLED pop-up for a light Home Assistant does not list under the WLED integration; `false`: never (default: WLED lights get it) |
 | `wled_command` | The service that posts WLED's JSON state (default `rest_command.wled_json`) |
 | `palette_entity`, `speed_entity`, `intensity_entity` | WLED: the palette `select` and the speed / intensity `number`s (default: found on the light's device) |
+| `segment_entity` | WLED (1.6.1): a `sensor` reporting the strip's segment 0 (state `fx`, attributes `col`, `pal`, `fx`, ...), read back into the pop-up (default: the sensor with those attributes whose name starts with the light's; none = colours as this browser last sent them) |
 
 A light Home Assistant cannot reach reads "Offline" on a hollow card with a dashed edge (each look draws its own broken form).
 

@@ -15,7 +15,9 @@
     Calm's light pop-up lists them with small switches), wled? (true: the WLED pop-up for a light HA does not list on the
     wled platform; false: never), wled_command? ("domain.service" that posts WLED's JSON state, default
     rest_command.wled_json), palette_entity? / speed_entity? / intensity_entity? (the WLED device's select / numbers;
-    default: found on the light's device)}
+    default: found on the light's device), segment_entity? (1.6.1, sensor.*: the strip's segment 0 read back, a REST sensor
+    on WLED's /json/state with state = fx and attributes col, pal, fx, sx, ix, c1, o1, o2, o3; default: the sensor with an
+    array col and numeric pal + fx whose friendly name starts with the light's, e.g. "TV light segment"; none = no readback)}
    Paddle (switch: paddle; Isaac 2026-11-06: "I prefer the binary on off symbols to the words", "It should just look like
    it's rocking between on and off"): the face stays the panel (no colour flood, no wash, no member bands: the sub line
    says "2 of 3 on"); on the right, one rocker <button class="paddle" aria-pressed>, the state and the power toggle, with
@@ -55,7 +57,14 @@
    (Hi-Fi): _wled() = its sibling entities (palette select, speed / intensity numbers, preset select; by the light's
    device_id, config overrides) and the JSON command; _wlStops() / _wlSetStops() = the three gradient stops (colour 1 from
    the light, 2 and 3 as this browser last sent them: HA's WLED light only reports colour 1); _wlSend(col, pal) = one call
-   of the command with {payload: JSON.stringify({seg: [{id: 0, col, pal}]})}.
+   of the command with {payload: JSON.stringify({seg: [{id: 0, col, pal, fx: 65, sx: 0, ix: 112, c1: 0, o1: false, o2: false,
+   o3: false}]})}: 1.6.1, every gradient (a stop, a Blend key) also sets WLED's "Palette" effect (fx 65), one still spread,
+   as col / pal show as a gradient only under it (an effect picked in Animation goes through the light, no fx here).
+   Readback (1.6.1): _wlSegId() / _wlSeg() = the segment sensor (segment_entity or found by shape + name) and its col, pal,
+   fx; with one, the stops and the preview show its col (what was just sent held 2.5 s), the pressed Blend key its pal, a
+   custom palette (pal >= 72, another app's) a quiet "Custom gradient from another app", fx not 0 / 65 while on "Animation
+   running: <the light's effect, else effect N>" in the Gradient heading; each send calls homeassistant.update_entity on it
+   once ~500 ms after the burst. Without one: the stops this browser last sent (localStorage), as before.
    Edit key in the pop-up header (when it shows whites or your colours): each white gets a pencil (tap = edit: name field +
    kelvin slider within the light's range, saved per HA user via set_user_data key jam_whites = {entity_id: [{name,
    kelvin}, {name, kelvin}]}); each saved colour gets an × (tap = remove from jam_colors); the + is hidden; Done leaves.
@@ -80,6 +89,8 @@ let LIGHT_COLORS = null, LIGHT_COLORS_LOAD = null, LIGHT_WHITES_SAVED = null;
    localStorage (jam-wled-stops), so they survive a reload on this device. The default: the strip's warm sunset. */
 const WLED_STOPS_KEY = "jam-wled-stops", WLED_STOPS_DEFAULT = [[255, 175, 84], [255, 106, 0], [255, 0, 85]];
 const WLED_CMD = "rest_command.wled_json";
+/* Sent with every gradient (1.6.1): the "Palette" effect, one still spread of the palette across the strip. */
+const WLED_STILL = {fx: 65, sx: 0, ix: 112, c1: 0, o1: false, o2: false, o3: false};
 let WLED_STOPS = null;
 function wledStops() {
   if (WLED_STOPS) return WLED_STOPS;
@@ -201,12 +212,13 @@ class JamLight extends JamBase {
     if (c.wled_command != null && !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(c.wled_command)) throw new Error("jam-light: wled_command must be a service like rest_command.wled_json");
     if (c.palette_entity != null && !/^(input_)?select\./.test(c.palette_entity)) throw new Error("jam-light: palette_entity must be a select");
     for (const k of ["speed_entity", "intensity_entity"]) if (c[k] != null && !/^(input_)?number\./.test(c[k])) throw new Error(`jam-light: ${k} must be a number`);
+    if (c.segment_entity != null && !/^sensor\.[a-z0-9_]+$/.test(c.segment_entity)) throw new Error("jam-light: segment_entity must be a sensor");
   }
   watched() {
     const c = this._config, s = stateObj(this._hass, c.entity);
     const kids = s && Array.isArray(s.attributes.entity_id) ? s.attributes.entity_id : [];
     const w = this._wled();
-    return [c.entity, ...kids, c.preset_entity, ...(w ? [w.palette, w.speed, w.intensity, w.preset] : [])].filter(Boolean);
+    return [c.entity, ...kids, c.preset_entity, ...(w ? [w.palette, w.speed, w.intensity, w.preset, this._wlSegId()] : [])].filter(Boolean);
   }
   /* WLED (2026-12-01): null, or {palette, speed, intensity, preset (entity ids or null), cmd: [domain, service], hasCmd}.
      A light on the wled platform (the entity registry) or `wled: true`; `wled: false` turns it off. The siblings are the
@@ -230,11 +242,48 @@ class JamLight extends JamBase {
     return {palette: c.palette_entity || sib.palette, speed: c.speed_entity || sib.speed, intensity: c.intensity_entity || sib.intensity,
       preset: c.preset_entity || sib.preset, cmd, hasCmd: !!(svc && svc[cmd[1]])};
   }
-  /* The three gradient stops: colour 1 = the light's own colour while it is on (else the one last sent), 2 and 3 = the ones
-     this browser last sent (else the default). */
+  /* WLED readback (1.6.1): the sensor that reports the strip's segment 0 (a REST sensor on WLED's /json/state: state = fx,
+     attributes col, pal, fx, sx, ix, ...). Config segment_entity, else the sensor whose attributes have an array col and
+     numeric pal and fx and whose friendly name starts with the light's ("TV light segment" for "TV light"); else null.
+     The lookup scans hass.states once, then again only when the found sensor is gone or, found none, every 10 s. */
+  _wlSegId() {
+    const c = this._config, h = this._hass, st = (h && h.states) || {};
+    if (c.segment_entity) return c.segment_entity;
+    const k = this._wlSegK;
+    if (k && k.id === c.entity && (k.seg ? !!st[k.seg] : Date.now() - k.t < 10000)) return k.seg;
+    const s = st[c.entity], name = String((s && s.attributes.friendly_name) || "").trim().toLowerCase();
+    let seg = null;
+    if (name) {
+      const num = v => v !== null && v !== "" && typeof v !== "boolean" && isFinite(Number(v));
+      const fn = id => String(st[id].attributes.friendly_name || "").trim().toLowerCase();
+      const hits = Object.keys(st).filter(id => {
+        const a = id.startsWith("sensor.") && st[id] && st[id].attributes;
+        return !!a && Array.isArray(a.col) && num(a.pal) && num(a.fx) && fn(id).startsWith(name);
+      }).sort();
+      seg = hits.find(id => fn(id) === name + " segment") || hits[0] || null;
+    }
+    this._wlSegK = {id: c.entity, seg, t: Date.now()};
+    return seg;
+  }
+  /* The segment as its sensor reports it: {id, col (3 x [r, g, b]) or null, pal, fx, sx, ix} (numbers), or null (no sensor,
+     offline, or not that shape). */
+  _wlSeg() {
+    const id = this._wled() ? this._wlSegId() : null, s = id && stateObj(this._hass, id);
+    if (!s || ["unavailable", "unknown"].includes(s.state)) return null;
+    const a = s.attributes || {}, n = v => (v !== null && v !== "" && typeof v !== "boolean" && isFinite(Number(v)) ? Number(v) : null);
+    const col = Array.isArray(a.col) ? a.col.slice(0, 3).map(wledRgb) : [];
+    const fx = n(a.fx) ?? n(s.state), pal = n(a.pal);
+    if (fx == null || pal == null) return null;
+    return {id, col: col.length === 3 && col.every(Boolean) ? col : null, pal, fx, sx: n(a.sx), ix: n(a.ix)};
+  }
+  /* The three gradient stops: what was just sent (2.5 s, until the strip reports it), else the segment sensor's col (the
+     strip's real colours), else colour 1 = the light's own colour while it is on (else the one last sent), 2 and 3 = the
+     ones this browser last sent (else the default). */
   _wlStops() {
     const c = this._config, s = stateObj(this._hass, c.entity), kept = wledStops()[c.entity], hd = this._wlHeld;
     if (hd && Date.now() - hd.t < 2500) return hd.col.map(x => x.slice()); // what was just sent, until the light reports it
+    const seg = this._wlSeg();
+    if (seg && seg.col) return seg.col.map(x => x.slice());
     const st = (Array.isArray(kept) ? kept : []).map(wledRgb), one = s && s.state === "on" ? wledRgb(s.attributes.rgb_color) : null;
     return [one || st[0] || WLED_STOPS_DEFAULT[0], st[1] || WLED_STOPS_DEFAULT[1], st[2] || WLED_STOPS_DEFAULT[2]].map(x => x.slice());
   }
@@ -244,13 +293,27 @@ class JamLight extends JamBase {
     this._wlHeld = {col: all[this._config.entity], t: Date.now()};
     try { window.localStorage.setItem(WLED_STOPS_KEY, JSON.stringify(all)); } catch (e) { /* kept in memory */ }
   }
-  /* One WLED JSON state call through the HA command: segment 0's three colours and palette (index in WLED's list). */
+  /* One WLED JSON state call through the HA command: segment 0's three colours and palette (index in WLED's list), on the
+     still "Palette" effect (fx 65, WLED's id since 0.10: only it shows col + pal as a gradient) spread once across the
+     strip: sx 0, ix 112, c1 0, o1 / o2 / o3 false (WLED 16's Shift, Size, Rotation and Animate options; older WLED ignores
+     c1 / o1-o3). With a segment sensor: homeassistant.update_entity on it ~500 ms after the last send of a burst. */
   _wlSend(col, pal) {
     const w = this._wled();
     if (!w || !w.hasCmd) return null;
     const seg = {id: 0, col: col.map(x => wledRgb(x) || [0, 0, 0])};
     if (Number.isInteger(pal) && pal >= 0) seg.pal = pal;
+    Object.assign(seg, WLED_STILL);
     this._wlSetStops(seg.col);
+    Object.assign(this._wlHeld, {pal: seg.pal, fx: WLED_STILL.fx}); // held with the stops: the pop-up shows what was sent
+    const sid = this._wlSegId();
+    if (sid) {
+      clearTimeout(this._wlUpd);
+      this._wlUpd = setTimeout(() => {
+        this._wlUpd = null;
+        const h = this._hass;
+        if (h && typeof h.callService === "function") Promise.resolve().then(() => h.callService("homeassistant", "update_entity", {entity_id: sid})).catch(() => { /* the sensor's own poll catches up */ });
+      }, 500);
+    }
     return this._call(w.cmd[0], w.cmd[1], {payload: JSON.stringify({seg: [seg]})});
   }
   /* Detached mid-press or mid-drag (view switch): no pointerup will come, so drop the press (hold timer, drag flags);

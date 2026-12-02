@@ -5,6 +5,10 @@
 //   - its device's siblings as HA's WLED integration names them: select.wl_strip_color_palette (24 palettes in WLED's order,
 //     the four "* Color…" ones at 2-5), number.wl_strip_speed / _intensity (0-255), select.wl_strip_preset, plus the
 //     playlist / live override selects and a segment-1 palette (never picked);
+//   - sensor.wl_strip_segment "TV strip segment" (1.6.1): the strip's segment 0 as a REST sensor on WLED's /json/state reports
+//     it (state = fx; attributes col (3 x [r, g, b, w]), pal, fx, sx, ix, c1, o1, o2, o3), found by jam-light's readback:
+//     here the still gradient the pop-up sends (fx 65 "Palette", pal 4); window.__jamWledSeg = {still, blends} = the
+//     attributes of that state and of the strip's state before 1.6.1 (fx 115 Blends, sx 54, ix 10), for the checks;
 //   - light.wl_bare: a WLED light whose device has no siblings (no palette, speed or intensity);
 //   - hass.services: light / select / number / script and rest_command.wled_json (the checks delete and restore it).
 {
@@ -32,6 +36,12 @@ jamPreview.add({
       rgb_color: [90, 160, 255], effect: "Solid", effect_list: FX.slice(0, 12)}),
   ],
 });
+const SEG = {
+  still: {friendly_name: "TV strip segment", col: [[255, 175, 84, 0], [255, 106, 0, 0], [255, 0, 85, 0]], pal: 4, fx: 65, sx: 0, ix: 112, c1: 0, o1: false, o2: false, o3: false},
+  blends: {friendly_name: "TV strip segment", col: [[255, 175, 84, 0], [255, 106, 0, 0], [255, 0, 85, 0]], pal: 4, fx: 115, sx: 54, ix: 10, c1: 128, o1: false, o2: false, o3: false},
+};
+window.__jamWledSeg = SEG;
+jamPreview.add({states: [st("sensor.wl_strip_segment", "65", SEG.still)]});
 const ENT = {};
 const reg = (id, dev, tk) => { ENT[id] = {entity_id: id, device_id: dev, platform: "wled", translation_key: tk}; };
 reg("light.wl_strip", "dev_wl_strip", null);

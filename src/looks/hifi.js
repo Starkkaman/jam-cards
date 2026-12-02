@@ -22,7 +22,7 @@
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("msl mch msel mpk mdt moff mdead mnm chp prs prow hsr thin lpop wtabs wgc wsw tvc mhint nosel cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc wlg wls wmv woff wst wsk wsc wpk wsws wbl wbh wmore wpl wan wq wfv wfx wsp wsl wone wdis wnote wkp wled wpr".split(" "));
+  const CM_NAMES = new Set("msl mch msel mpk mdt moff mdead mnm chp prs prow hsr thin lpop wtabs wgc wsw tvc mhint nosel cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc wlg wls wmv woff wst wsk wsc wpk wsws wbl wbh wmore wpl wan wq wfv wfx wsp wsl wone wdis wnote wkp wled wpr wgh wrun wcus".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -584,16 +584,32 @@
   }
   const pk0 = i => i === 0 || i === 1 || i === 2; // a stop picker is open
   const wlHeld = (h, key) => (h && Date.now() - h.t < WL_HOLD ? h[key] : undefined);
-  /* What the pop-up shows of the WLED device now: palette (name, options, index of a name), effect, speed, intensity. */
+  /* What the pop-up shows of the WLED device now: palette (name, options, index of a name), effect, speed, intensity.
+     1.6.1, with a segment sensor (card._wlSeg: the strip's real segment 0): the palette from its pal (custom = a palette
+     another app uploaded, id >= 72: no name, a quiet note), run = the animation running instead of the still gradient
+     (fx not 0 / 65, while on: the light's effect name, else "effect <fx>"); what was just sent wins for 2.5 s. */
+  const WL_STILL_FX = [0, 65], WL_CUSTOM = 72;
   function wlNow(card, wl, s) {
     const h = card._hass, ps = wl.palette && stateObj(h, wl.palette), ok = x => !!x && !dead({state: x.state === "unknown" ? "x" : x.state});
     const opts = ok(ps) && Array.isArray(ps.attributes.options) ? ps.attributes.options.map(String) : [];
-    const pal = wlHeld(card._wlPal, "name") ?? (ok(ps) ? String(ps.state) : "");
+    const seg = card._wlSeg ? card._wlSeg() : null, sent = card._wlHeld && Date.now() - card._wlHeld.t < WL_HOLD ? card._wlHeld : null;
+    const palHeld = wlHeld(card._wlPal, "name"), palN = sent && sent.pal != null ? sent.pal : seg ? seg.pal : null;
+    const custom = palHeld == null && palN != null && palN >= WL_CUSTOM;
+    const nameAt = i => (opts.length ? opts[i] ?? "" : Object.keys(WL_BLEND_IDX).find(k => WL_BLEND_IDX[k] === i) || "");
+    const pal = palHeld ?? (palN != null ? (custom ? "" : nameAt(palN)) : ok(ps) ? String(ps.state) : "");
     const idx = name => { const i = opts.indexOf(name); return i >= 0 ? i : opts.length ? -1 : WL_BLEND_IDX[name] ?? -1; };
-    const a = (s && s.attributes) || {}, fx = wlHeld(card._wlFx, "name") ?? (s && s.state === "on" ? String(a.effect || "") : "");
+    const a = (s && s.attributes) || {}, on = !!s && s.state === "on", fx = wlHeld(card._wlFx, "name") ?? (on ? String(a.effect || "") : "");
+    const still = n => ["solid", "palette"].includes(lc(n));
+    let run = null;
+    if (seg && on) {
+      const fxT = wlHeld(card._wlFx, "t"); // an effect picked here vs a gradient just sent: the newer one
+      if (fxT != null && !(sent && sent.t >= fxT)) run = still(fx) ? null : fx;
+      else if (!sent && !WL_STILL_FX.includes(seg.fx)) run = a.effect && !still(a.effect) ? String(a.effect) : "effect " + seg.fx;
+    }
     const num = (id, held) => { const n = id && stateObj(h, id), v = wlHeld(held, "v"); return v != null ? v : ok(n) && isFinite(Number(n.state)) ? Math.round(Number(n.state)) : null; };
     const attr = (id, k, d) => { const n = id && stateObj(h, id); return n && isFinite(Number(n.attributes[k])) ? Number(n.attributes[k]) : d; };
-    return {pal, opts, idx, fx, list: Array.isArray(a.effect_list) ? a.effect_list.map(String) : [],
+    return {pal, opts, idx, fx, custom, run, list: Array.isArray(a.effect_list) ? a.effect_list.map(String) : [],
+      moving: seg ? run != null : on && !!fx && !still(fx), // the preview shimmers: the segment's effect, else the light's
       speed: num(wl.speed, card._wlNums && card._wlNums.speed), intensity: num(wl.intensity, card._wlNums && card._wlNums.intensity),
       numMin: id => attr(id, "min", 0), numMax: id => attr(id, "max", 255)};
   }
@@ -617,7 +633,13 @@
       box.append(b);
       return box;
     }
-    const box = blk("Gradient"); box.classList.add(C("wlg"));
+    const box = blk(wl.hasCmd && now.run ? null : "Gradient"); box.classList.add(C("wlg"));
+    if (wl.hasCmd && now.run) {
+      // 1.6.1: an animation runs on the strip instead of the gradient: one quiet line in the block's heading (the next
+      // gradient tap sends the still Palette effect)
+      const gh = ce("div", "bh wgh"), n = ce("span", "note wrun", "Animation running: " + now.run); n.title = n.textContent;
+      gh.append(lab("Gradient"), n); box.append(gh);
+    }
     let more = null;
     if (wl.palette && now.opts.length) {
       more = key("More palettes", null, () => { card._wlMore = !card._wlMore; card._wlStop = null; fillPop(card); }, {key: "wl:more", cls: "wmore"});
@@ -628,7 +650,7 @@
       if (more) { const bh = ce("div", "bh wbh"); bh.append(ce("span"), more); box.append(bh); }
     } else {
       const col = card._wlStops(), blend = WL_BLENDS.includes(now.pal) ? now.pal : "* Color Gradient";
-      const moving = on && !!now.fx && lc(now.fx) !== "solid" && motionOn();
+      const moving = now.moving && motionOn();
       const strip = wlStrip(col, blend, moving, !on);
       const stopPal = () => { const i = now.idx(blend); return i >= 0 ? i : undefined; }; // a stop keeps a Blend palette, else Color Gradient
       const sendCol = nc => card._wlSend(nc, stopPal());
@@ -677,7 +699,9 @@
       // the whole palette list stands in for the four Blend chips while it is open; on a kiosk the stop picker does too (the
       // Echo's 601px)
       const bh = ce("div", "bh wbh"), full = !!(more && card._wlMore);
-      bh.append(lab(full ? "All palettes" : "Blend"), more || ce("span"));
+      bh.append(lab(full ? "All palettes" : "Blend"));
+      if (now.custom && !full) bh.append(ce("span", "note wcus", "Custom gradient from another app")); // 1.6.1: no Blend key pressed
+      bh.append(more || ce("span"));
       if (!(kio && pk0(si))) box.append(bh);
       if (!full && !(kio && pk0(si))) box.append(bl);
     }
@@ -3154,6 +3178,8 @@ div.c-rd{cursor:default}
 .c-wsp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
 .c-wsl{display:grid;gap:6px;min-width:0}
 .c-wnote{font-size:13px;line-height:1.35}
+.c-wgh{min-width:0}.c-wrun{flex:0 1 auto;min-width:0;font-size:13px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-wcus{flex:1 1 0;min-width:0;font-size:13px;line-height:1.3;text-align:right;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .c-wnote[hidden]{display:none}
 .c-wone{gap:12px}
 .c-wdis{justify-content:space-between;width:100%;padding:8px 14px}
@@ -3309,6 +3335,7 @@ div.c-rd{cursor:default}
 .pop.c-kio .c-wkp .c-wh .c-k{height:44px;min-height:44px;font-size:16px}
 .pop.c-kio .c-wkp .c-hf.c-big{height:52px}
 .pop.c-kio .c-wq{font-size:16px}.pop.c-kio .c-wnote{font-size:15px}
+.pop.c-kio .c-wrun{line-height:20px}.pop.c-kio .c-wcus{font-size:15px}
 /* a kiosk light pop-up at phone width (a kiosk dashboard opened on a phone): one column, the body scrolls (two 160px columns
    squeezed the whites, the members and the colour sliders' tracks to slivers) */
 @media (max-width:600px){.c-kp2{grid-template-columns:minmax(0,1fr);gap:16px}}
