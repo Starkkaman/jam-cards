@@ -1438,8 +1438,8 @@ class JamBase extends HTMLElement {
      first hass); queues a look re-read then. Subclasses with their own hass setter call it too. */
   _themeChanged(h) {
     const th = h ? h.themes : undefined, sel = h ? h.selectedTheme : undefined, seen = this._thSeen;
-    const changed = !!seen && (th !== this._th || sel !== this._sel);
-    this._thSeen = true; this._th = th; this._sel = sel;
+    const changed = !!seen && (th !== this._th || sel !== this._thSel);
+    this._thSeen = true; this._th = th; this._thSel = sel; // not _sel: jam-light keeps its member selection there
     if (changed && this.isConnected) queueLook(this);
     return changed;
   }

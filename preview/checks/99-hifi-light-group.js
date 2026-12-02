@@ -215,6 +215,23 @@ module.exports = async (page, check) => {
   check(v.whites.map(w => w.name + ":" + w.key).join() === "Candle:w2000,Warm:w2700,Day:w5000" && v.whites.every(w => w.h === 44 && w.top === v.whites[0].top && w.line),
     `light single r2: config whites (3) replace the default, still one row of 44px keys (${j(v.whites)})`);
 
+  // 1.5.1 regression (Isaac 2026-12-02, empty group pop-up + the card fell back to its plain face): real HA's hass carries
+  // selectedTheme (an object); core's theme watcher stored it in _sel, the member selection's field, so the next hass
+  // update made _sel.has throw. Open the group with selectedTheme set, push two hass updates, then pick a chip.
+  const cerr = [], onCon = m => { if (m.type() === "error") cerr.push(m.text()); };
+  page.on("console", onCon);
+  await page.evaluate(() => { window.__hass = Object.assign({}, window.__hass, {selectedTheme: {theme: "Jam", dark: true}}); });
+  check(await open("light.gs_sconces", {sel: 1}), "light group 1.5.1: the pop-up opens with hass.selectedTheme set");
+  await page.evaluate(async () => { const e = window.__lg.card;
+    for (const t of [{theme: "Jam", dark: true}, {theme: "Jam", dark: false}]) { e.hass = Object.assign({}, window.__hass, {selectedTheme: t}); await new Promise(r => setTimeout(r, 250)); } });
+  c = await act(() => click('[data-key="ms:light.gs_sconce_r"]'));
+  v = await view();
+  const face = await page.evaluate(() => !!window.__lg.card.shadowRoot.querySelector(".c-cm"));
+  check(v.chips.length === 2 && v.blocks.length >= 4 && face && v.chips.map(x => x.sel).join() === "true,false" && !cerr.some(t => /jam-cards calm/.test(t)),
+    `light group 1.5.1: with selectedTheme and hass updates the pop-up keeps its chips and blocks, a chip still selects, the card keeps its Hi-Fi face, no calm render error (${j({chips: v.chips.length, blocks: v.blocks.length, face, cerr})})`);
+  page.off("console", onCon);
+  await page.evaluate(() => { const h = Object.assign({}, window.__hass); delete h.selectedTheme; window.__hass = h; });
+
   await page.evaluate(() => { for (const s of [...document.querySelectorAll(".jam-sheet-host")].reverse()) window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
     if (window.__lg && window.__lg.card) window.__lg.card.remove(); delete window.__lg; });
   await page.waitForTimeout(200);
