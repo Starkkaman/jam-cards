@@ -365,6 +365,15 @@ rest:
         json_attributes_path: "$.seg[0]"
         json_attributes: [col, pal, fx, sx, ix, c1, o1, o2, o3, frz]
 ```
+**Live strip (1.7.0).** With the **Huey** add-on (0.2.0 or newer) installed and started, the
+strip preview in the WLED pop-up (phone, desktop and kiosk) mirrors the strip's real LEDs while the pop-up is open and the
+light is on, with a small **LIVE** beside the Gradient label while frames arrive. Each of the 44 dots shows the nearest
+real LED (a sparkle stays one dot); an LED that is off shows as an empty ring; with reduced motion the preview updates at
+most once a second. The card reaches the add-on the way Home Assistant's own add-on panels do (Supervisor API over the
+Home Assistant connection, an ingress session cookie, a WebSocket to the add-on's `api/live`), so it needs a Home
+Assistant **administrator** account: for other users, without Huey, or if anything fails the preview stays the still
+gradient, with no error. The socket closes when the pop-up closes or the light turns off. `live: false` turns it off;
+`live_addon` names the add-on's slug if it is not found by itself (the started add-on whose slug ends in `_huey`).
 ```yaml
 type: custom:jam-light
 entity: light.living_room
@@ -389,6 +398,8 @@ entity: light.living_room
 | `wled` | `true`: the WLED pop-up for a light Home Assistant does not list under the WLED integration; `false`: never (default: WLED lights get it) |
 | `wled_command` | The service that posts WLED's JSON state (default `rest_command.wled_json`) |
 | `palette_entity`, `speed_entity`, `intensity_entity` | WLED: the palette `select` and the speed / intensity `number`s (default: found on the light's device) |
+| `live` | WLED (1.7.0): `false` = the strip preview stays the still gradient (default `true`: live LEDs through the Huey add-on, admin users only) |
+| `live_addon` | WLED (1.7.0): the Huey add-on's slug, e.g. `a1b2c3d4_huey` (default: the started add-on whose slug ends in `_huey`) |
 | `segment_entity` | WLED (1.6.1): a `sensor` reporting the strip's segment 0 (state `fx`, attributes `col`, `pal`, `fx`, ...), read back into the pop-up (default: the sensor with those attributes whose name starts with the light's; none = colours as this browser last sent them) |
 
 A light Home Assistant cannot reach reads "Offline" on a hollow card with a dashed edge (each look draws its own broken form).

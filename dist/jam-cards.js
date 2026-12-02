@@ -1594,7 +1594,7 @@ function jamNowMedia(hass, src) {
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("msl mch msel mpk mdt moff mdead mnm chp prs prow hsr thin lpop wtabs wgc wsw tvc mhint nosel cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc wlg wls wmv woff wst wsk wsc wpk wsws wbl wbh wmore wpl wan wq wfv wfx wsp wsl wone wdis wnote wkp wled wpr wgh wrun wcus".split(" "));
+  const CM_NAMES = new Set("msl mch msel mpk mdt moff mdead mnm chp prs prow hsr thin lpop wtabs wgc wsw tvc mhint nosel cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc wlg wls wmv woff wst wsk wsc wpk wsws wbl wbh wmore wpl wan wq wfv wfx wsp wsl wone wdis wnote wkp wled wpr wgh wrun wcus wlive wlh wlv wl0 wlon".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -1992,7 +1992,7 @@ function jamNowMedia(hass, src) {
     const wled = !card._memberIds(stateObj(h, c.entity)).length && card._wled && card._wled();
     if (wled) card._wlStop = card._wlMore = card._wlOne = card._wlTab = null; // the WLED parts open closed, on Colour (never saved)
     popup(card, {kicker: lightKick(card, stateObj(h, c.entity)), title: name, keys: [], kiosk: c.size === "kiosk", cls: "lpop" + (wled ? " wled" : ""),
-      fill: (body, api) => lightPopBody(card, body, api), onClose: () => card._selReset()});
+      fill: (body, api) => lightPopBody(card, body, api), onClose: () => { card._selReset(); card._wlLiveDraw = null; if (card._wlLiveSync) card._wlLiveSync(false); }});
   }
   /* The light pop-up's kicker: WLED / the place for a single light; the place + "All N lights" / "K of N selected" for a group. */
   function lightKick(card, s) {
@@ -2137,7 +2137,8 @@ function jamNowMedia(hass, src) {
      Animation (effect search + grid, Favourites, Speed / Intensity). The card (jam-light _wled / _wlStops / _wlSend) finds the
      sibling entities and sends WLED's JSON state through the HA command (rest_command.wled_json: HA's WLED light only sets
      colour 1). The strip preview: 44 LED dots, each one flat colour, the stops mixed in linear RGB the way the Blend palette
-     spreads them; it shimmers gently while a moving effect runs (none with reduced motion). ---------- */
+     spreads them; it shimmers gently while a moving effect runs (none with reduced motion). 1.7.0: while the Huey add-on
+     streams the strip's real LEDs (jam-light _wlLive*), the dots show them and LIVE shows beside the Gradient label. ---------- */
   const WL_LEDS = 44, WL_HOLD = 2500;
   const WL_BLENDS = ["* Color Gradient", "* Colors 1&2", "* Colors Only", "* Color 1"];
   const WL_BLEND_IDX = {"* Color 1": 2, "* Colors 1&2": 3, "* Color Gradient": 4, "* Colors Only": 5}; // WLED's own order, without a palette select
@@ -2194,6 +2195,18 @@ function jamNowMedia(hass, src) {
     wlLeds(col, blend).forEach((c, i) => { const d = ce("i"); d.style.setProperty("--c", rgbCss(c)); d.style.setProperty("--i", String(i)); st.append(d); });
     return st;
   }
+  /* 1.7.0, the live strip: hex = "RRGGBB" per real LED; each of the 44 dots shows the LED nearest its centre (no averaging,
+     so a sparkle stays one crisp dot), its colour as sent (brightness included); an LED that is off (000000) = the empty
+     ring. No shimmer, no transition: the frames are the animation. */
+  function wlLivePaint(strip, hex) {
+    const n = Math.floor(hex.length / 6), ds = strip.children, D = ds.length;
+    strip.classList.add(C("wlv")); strip.classList.remove(C("wmv"), C("woff"));
+    for (let i = 0; i < D; i++) {
+      const k = Math.min(n - 1, Math.floor((i + .5) * n / D)), x = hex.substr(k * 6, 6), off = x === "000000";
+      ds[i].classList.toggle(C("wl0"), off);
+      if (!off) ds[i].style.setProperty("--c", "#" + x);
+    }
+  }
   function wlRepaint(strip, col, blend) { const L = wlLeds(col, blend); [...strip.children].forEach((d, i) => d.style.setProperty("--c", rgbCss(L[i]))); }
   /* Gradient: the strip, the three stops (tap one: the compact picker, a hue strip plus whites and your colours), Blend, More
      palettes. Without the WLED command in HA only a quiet line (and More palettes, which goes through the select). */
@@ -2208,12 +2221,17 @@ function jamNowMedia(hass, src) {
       box.append(b);
       return box;
     }
-    const box = blk(wl.hasCmd && now.run ? null : "Gradient"); box.classList.add(C("wlg"));
-    if (wl.hasCmd && now.run) {
-      // 1.6.1: an animation runs on the strip instead of the gradient: one quiet line in the block's heading (the next
-      // gradient tap sends the still Palette effect)
-      const gh = ce("div", "bh wgh"), n = ce("span", "note wrun", "Animation running: " + now.run); n.title = n.textContent;
-      gh.append(lab("Gradient"), n); box.append(gh);
+    const box = blk(wl.hasCmd ? null : "Gradient"); box.classList.add(C("wlg"));
+    let liveEl = null;
+    if (wl.hasCmd) {
+      // the heading: "Gradient", the LIVE kicker (1.7.0: shown while live frames arrive; its space always kept, so nothing
+      // moves), and 1.6.1's quiet line while an animation runs on the strip instead of the gradient (the next gradient tap
+      // sends the still Palette effect)
+      const gh = ce("div", "bh wlh" + (now.run ? " wgh" : ""));
+      liveEl = ce("span", "lab wlive", "Live");
+      gh.append(lab("Gradient"), liveEl);
+      if (now.run) { const n = ce("span", "note wrun", "Animation running: " + now.run); n.title = n.textContent; gh.append(n); }
+      box.append(gh);
     }
     let more = null;
     if (wl.palette && now.opts.length) {
@@ -2227,6 +2245,16 @@ function jamNowMedia(hass, src) {
       const col = card._wlStops(), blend = WL_BLENDS.includes(now.pal) ? now.pal : "* Color Gradient";
       const moving = now.moving && motionOn();
       const strip = wlStrip(col, blend, moving, !on);
+      // 1.7.0: the live frame (card._wlLiveLeds) stands in for the still preview while frames arrive; the card repaints
+      // through _wlLiveDraw on each frame, no redraw of the pop-up
+      const live = () => {
+        const hex = card._wlLiveLeds ? card._wlLiveLeds() : null;
+        if (hex) wlLivePaint(strip, hex);
+        else if (strip.classList.contains(C("wlv"))) { strip.classList.remove(C("wlv")); strip.classList.toggle(C("wmv"), moving); strip.classList.toggle(C("woff"), !on); for (const d of strip.children) d.classList.remove(C("wl0")); wlRepaint(strip, col, blend); }
+        liveEl.classList.toggle(C("wlon"), !!hex);
+      };
+      card._wlLiveDraw = live;
+      live();
       const stopPal = () => { const i = now.idx(blend); return i >= 0 ? i : undefined; }; // a stop keeps a Blend palette, else Color Gradient
       const sendCol = nc => card._wlSend(nc, stopPal());
       const stops = ce("div", "wst"); stops.setAttribute("role", "group"); stops.setAttribute("aria-label", "Gradient stops");
@@ -2346,7 +2374,8 @@ function jamNowMedia(hass, src) {
   }
   function lightPopBody(card, body, api) {
     const c = card._config, h = card._hass, s = stateObj(h, c.entity), kio = c.size === "kiosk";
-    if (dead(s)) { body.append(ce("span", "note", OFFLINE)); return; }
+    card._wlLiveDraw = null; // the strip preview sets it again when it is drawn (1.7.0)
+    if (dead(s)) { if (card._wlLiveSync) card._wlLiveSync(false); body.append(ce("span", "note", OFFLINE)); return; }
     // Group member selection (2026-12-01): every control below but power acts on the selected members only.
     const ids = card._memberIds(s), grp = ids.length > 0, sel = card._selIds(s), none = grp && !sel.length, all = !grp || sel.length === ids.length;
     if (api) { const kk = api.face.querySelector(".kick"); if (kk) kk.textContent = lightKick(card, s); }
@@ -2362,6 +2391,8 @@ function jamNowMedia(hass, src) {
     // WLED (2026-12-01): a strip on the wled platform (or `wled: true`) adds Gradient and Animation; Temperature and Colour go
     // into one "Single colour" disclosure (closed by default). Kiosk: Presets, Brightness, Gradient left; Animation right.
     const wl = !grp && card._wled ? card._wled() : null;
+    // 1.7.0: the live strip (card._wlLiveSync): a socket while this WLED pop-up with its strip preview is open and the light on
+    if (card._wlLiveSync) card._wlLiveSync(!!wl && wl.hasCmd && s.state === "on");
     // the member chips (and the hint) open the pop-up under the title; kiosk: at the top of the left column, so the two
     // columns still fit the Echo's 601px
     if (grp) {
@@ -4728,6 +4759,12 @@ div.c-rd{cursor:default}
 @keyframes c-wl-sh{0%,100%{opacity:1}50%{opacity:.5}}
 .c-wls.c-wmv i{animation:c-wl-sh 2.6s ease-in-out infinite;animation-delay:calc(var(--i) * -110ms)}
 @media (prefers-reduced-motion:reduce){.c-wls.c-wmv i{animation:none}}
+/* 1.7.0 live strip: the real LEDs, flat, no shimmer or transition; an LED that is off = the empty ring (as a member chip's
+   off dot); the LIVE kicker beside the Gradient label keeps its space while hidden */
+.c-wls.c-wlv i{animation:none;transition:none}
+.c-wls i.c-wl0{background:transparent;box-sizing:border-box;border:1px solid var(--cdim)}
+.c-wlh{justify-content:flex-start}.c-wlh > .c-wlive{visibility:hidden;flex:none}.c-wlh > .c-wlive.c-wlon{visibility:visible}
+.c-wlh > .c-wrun{margin-left:auto}
 .c-wst{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .c-wst .c-k{justify-content:flex-start;gap:8px;padding:0 10px;min-width:0;white-space:nowrap}
 .c-wst .c-wsc{display:block;flex:none;width:20px;height:20px;border-radius:6px;background:var(--c);border:1px solid var(--cln)}
@@ -8200,7 +8237,9 @@ register("jam-kiosk", JamKioskHome, "Jam Kiosk", "Kiosk home screen: huge clock 
     rest_command.wled_json), palette_entity? / speed_entity? / intensity_entity? (the WLED device's select / numbers;
     default: found on the light's device), segment_entity? (1.6.1, sensor.*: the strip's segment 0 read back, a REST sensor
     on WLED's /json/state with state = fx and attributes col, pal, fx, sx, ix, c1, o1, o2, o3; default: the sensor with an
-    array col and numeric pal + fx whose friendly name starts with the light's, e.g. "TV light segment"; none = no readback)}
+    array col and numeric pal + fx whose friendly name starts with the light's, e.g. "TV light segment"; none = no readback),
+    live? (1.7.0, default true: the WLED pop-up's strip preview mirrors the strip's LEDs through the Huey add-on; false =
+    the still preview), live_addon? (the Huey add-on's slug; default: the started add-on whose slug ends in _huey)}
    Paddle (switch: paddle; Isaac 2026-11-06: "I prefer the binary on off symbols to the words", "It should just look like
    it's rocking between on and off"): the face stays the panel (no colour flood, no wash, no member bands: the sub line
    says "2 of 3 on"); on the right, one rocker <button class="paddle" aria-pressed>, the state and the power toggle, with
@@ -8285,6 +8324,69 @@ function wledStops() {
   return WLED_STOPS;
 }
 const wledRgb = x => (Array.isArray(x) && x.length >= 3 && x.slice(0, 3).every(v => isFinite(v)) ? x.slice(0, 3).map(v => clampN(Math.round(Number(v)), 0, 255)) : null);
+/* WLED live (1.7.0): the strip's real LEDs from the Huey add-on (0.2.0) through Home Assistant's ingress, the way HA's own
+   ingress panels reach an add-on: supervisor/api over the HA websocket (admin only) finds the started add-on (slug ending
+   in _huey, or named Huey; config live_addon = the slug) and its ingress_url, /ingress/session gives a session that goes in
+   the ingress_session cookie (path /api/hassio_ingress/), then wss://<origin><ingress_url>api/live?entity_id=<light>
+   streams {t: hello, n} / {t: frame, leds: "RRGGBB..."} (<= 10/s, change-only, keep-alive <= 5 s) / {t: off} /
+   {t: error, code}. The discovery is cached per page for 10 min (a miss too); the session is re-validated every 5 min
+   while a socket is wanted (a new one when that fails). Any failure (no Huey, not an admin, no supervisor) = no socket,
+   the still preview, nothing shown or logged. */
+const WLED_LIVE_TTL = 600000, WLED_ING_CHECK = 300000, WLED_LIVE_BACKOFF = [1000, 2000, 5000, 10000], WLED_LIVE_TRIES = 5, WLED_LIVE_STALE = 7000;
+const WLED_HUEY = new Map(); // live_addon ("" = find it) -> {t, p: Promise<{slug, ingress} | null>}
+const WLED_ING = {session: null, t: 0, p: null, timer: null, cards: new Set()};
+const wledSup = (h, endpoint, method, data) => Promise.resolve().then(() => h.callWS(Object.assign({type: "supervisor/api", endpoint, method}, data ? {data} : {})));
+function wledHuey(h, want) {
+  const k = want || "", hit = WLED_HUEY.get(k);
+  if (hit && Date.now() - hit.t < WLED_LIVE_TTL) return hit.p;
+  const p = (async () => {
+    let slug = want;
+    if (!slug) {
+      const r = await wledSup(h, "/addons", "get");
+      const list = Array.isArray(r) ? r : r && Array.isArray(r.addons) ? r.addons : [];
+      const a = list.find(x => x && x.state === "started" && (/(^|_)huey$/.test(String(x.slug || "")) || String(x.name || "").trim().toLowerCase() === "huey"));
+      slug = a && String(a.slug);
+    }
+    if (!slug || !/^[a-z0-9_-]+$/i.test(slug)) return null;
+    const info = await wledSup(h, `/addons/${slug}/info`, "get"), url = info && info.ingress_url;
+    if (!info || (info.state && info.state !== "started") || typeof url !== "string" || !/^\/[^\s?#]*$/.test(url)) return null;
+    return {slug, ingress: url.endsWith("/") ? url : url + "/"};
+  })().catch(() => null);
+  WLED_HUEY.set(k, {t: Date.now(), p});
+  return p;
+}
+function wledCookie(s) {
+  document.cookie = `ingress_session=${s}; path=/api/hassio_ingress/; SameSite=Strict` + (location.protocol === "https:" ? "; Secure" : "");
+}
+/* The ingress session (one per page): reused while younger than 5 min, else validated (check = always), else a new one. */
+function wledIngress(h, check) {
+  const I = WLED_ING;
+  if (I.p) return I.p;
+  if (I.session && !check && Date.now() - I.t < WLED_ING_CHECK) { wledCookie(I.session); return Promise.resolve(I.session); }
+  I.p = (async () => {
+    if (I.session) {
+      if (await wledSup(h, "/ingress/validate_session", "post", {session: I.session}).then(() => true, () => false)) { I.t = Date.now(); return I.session; }
+      I.session = null;
+    }
+    const r = await wledSup(h, "/ingress/session", "post"), s = r && r.session;
+    if (typeof s !== "string" || !/^[\w-]+$/.test(s)) throw new Error("no ingress session");
+    I.session = s; I.t = Date.now(); return s;
+  })().then(s => { wledCookie(s); return s; }).finally(() => { I.p = null; });
+  return I.p;
+}
+/* A card wants a socket (on) or not: every 5 min while one does, the session is validated (renewed when that fails). */
+function wledIngressKeep(card, on) {
+  const I = WLED_ING;
+  if (on) I.cards.add(card); else I.cards.delete(card);
+  if (I.cards.size && !I.timer) {
+    I.timer = setInterval(() => {
+      const one = [...I.cards].find(x => x._hass);
+      if (!one) { clearInterval(I.timer); I.timer = null; return; }
+      wledIngress(one._hass, true).catch(() => { /* the next opening tries again */ });
+    }, WLED_ING_CHECK);
+  } else if (!I.cards.size && I.timer) { clearInterval(I.timer); I.timer = null; }
+}
+const wledLiveUrl = (ingress, id) => `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${ingress}api/live?entity_id=${encodeURIComponent(id)}`;
 const LIGHT_PLATE = "var(--plate)", LIGHT_PLATE_FG = "var(--plate-fg)";
 /* Local helpers. */
 const rgbDist = (a, b) => (a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : Infinity);
@@ -8399,6 +8501,8 @@ class JamLight extends JamBase {
     if (c.palette_entity != null && !/^(input_)?select\./.test(c.palette_entity)) throw new Error("jam-light: palette_entity must be a select");
     for (const k of ["speed_entity", "intensity_entity"]) if (c[k] != null && !/^(input_)?number\./.test(c[k])) throw new Error(`jam-light: ${k} must be a number`);
     if (c.segment_entity != null && !/^sensor\.[a-z0-9_]+$/.test(c.segment_entity)) throw new Error("jam-light: segment_entity must be a sensor");
+    if (c.live != null && typeof c.live !== "boolean") throw new Error("jam-light: live must be true or false");
+    if (c.live_addon != null && !/^[a-z0-9_-]+$/i.test(String(c.live_addon))) throw new Error("jam-light: live_addon must be an add-on slug like abc123_huey");
   }
   watched() {
     const c = this._config, s = stateObj(this._hass, c.entity);
@@ -8515,11 +8619,110 @@ class JamLight extends JamBase {
       }, 500);
     }
   }
+  /* WLED live (1.7.0, see wledHuey): the pop-up asks for the socket (want = the WLED pop-up is open with its strip preview
+     and the light is on) on each fill, and drops it on close / off; the card drops it on disconnect. Config live: false =
+     never; a non-admin user (hass.user.is_admin false) never asks the supervisor. One socket per opening: on a close it
+     reconnects after 1, 2, 5, 10, 10 s (5 tries, then the still preview until the next opening); an error not_wled /
+     unknown_entity ends it at once, unreachable (the strip is down) only clears the frame (the socket stays open, frames
+     resume). The LED count is each frame's own (leds.length / 6: a resized segment sends no new hello).
+     _wlL = {tries, ws, hex (the last frame, "RRGGBB..." or null), n, ...}. A frame repaints through _wlLiveDraw (set by the look's strip preview), at once or, with reduced motion, at most once a second; no frame
+     for 7 s (keep-alive <= 5 s) or {t: off} = the still preview again. */
+  _wlLiveSync(want) {
+    const c = this._config, h = this._hass;
+    want = !!want && !!c && c.live !== false && typeof WebSocket === "function" && !!h && typeof h.callWS === "function" && !(h.user && h.user.is_admin === false);
+    if (want && !this._wlL) {
+      const L = this._wlL = {tries: 0, ws: null, hex: null, n: 0, pd: 0};
+      wledIngressKeep(this, true);
+      this._wlLiveGo(L);
+    } else if (!want && this._wlL) this._wlLiveStop();
+  }
+  /* The last live frame ("RRGGBB" per LED) while frames arrive, else null. */
+  _wlLiveLeds() { const L = this._wlL; return L && L.hex ? L.hex : null; }
+  async _wlLiveGo(L) {
+    const h = this._hass, c = this._config;
+    let addon = null, ok = false;
+    try { addon = await wledHuey(h, c.live_addon); if (addon) ok = !!(await wledIngress(h)); } catch (e) { ok = false; }
+    if (this._wlL !== L) return; // closed meanwhile
+    if (!addon || !ok) { L.done = true; return; } // no Huey / not allowed: the still preview, quietly
+    let ws;
+    try { ws = new WebSocket(wledLiveUrl(addon.ingress, c.entity)); } catch (e) { this._wlLiveRetry(L); return; }
+    L.ws = ws; L.opened = false; L.fatal = false;
+    ws.onopen = () => { L.opened = true; };
+    ws.onmessage = ev => { if (this._wlL === L && L.ws === ws) this._wlLiveMsg(L, ev.data); };
+    ws.onerror = () => { /* onclose follows */ };
+    ws.onclose = () => {
+      if (this._wlL !== L || L.ws !== ws) return;
+      L.ws = null;
+      if (!L.opened) WLED_ING.t = 0; // never opened: perhaps the session lapsed, validate it before the next try
+      this._wlLiveClear(L);
+      if (L.fatal) L.done = true; else this._wlLiveRetry(L);
+    };
+  }
+  _wlLiveRetry(L) {
+    if (this._wlL !== L || L.tries >= WLED_LIVE_TRIES) { L.done = true; return; }
+    const ms = WLED_LIVE_BACKOFF[Math.min(L.tries, WLED_LIVE_BACKOFF.length - 1)];
+    L.tries++;
+    L.rt = setTimeout(() => { L.rt = null; if (this._wlL === L) this._wlLiveGo(L); }, ms);
+  }
+  _wlLiveMsg(L, data) {
+    let m = null;
+    try { m = JSON.parse(data); } catch (e) { return; }
+    if (!m || typeof m !== "object") return;
+    if (m.t === "hello") L.n = Math.max(0, Math.round(Number(m.n)) || 0);
+    else if (m.t === "frame") {
+      const x = typeof m.leds === "string" ? m.leds : "";
+      if (x.length < 6 || !/^[0-9a-fA-F]+$/.test(x)) return;
+      L.hex = x.slice(0, x.length - (x.length % 6)).toUpperCase();
+      clearTimeout(L.st); L.st = setTimeout(() => { if (this._wlL === L) this._wlLiveClear(L); }, WLED_LIVE_STALE);
+      this._wlLivePaint(L);
+    } else if (m.t === "off") this._wlLiveClear(L);
+    else if (m.t === "error") {
+      // unreachable (the strip is down): no live data yet, the socket stays open and frames resume when it is back;
+      // not_wled / unknown_entity: closed for good (this opening)
+      this._wlLiveClear(L);
+      if (m.code !== "not_wled" && m.code !== "unknown_entity") return;
+      L.fatal = true;
+      const ws = L.ws;
+      if (ws && ws.readyState === 1) try { ws.close(); } catch (e) { /* closed already */ }
+    }
+  }
+  /* Paint the last frame: at once, or with reduced motion at most once a second (the latest frame then). */
+  _wlLivePaint(L) {
+    if (L.pt) return;
+    const wait = motionOn() ? 0 : L.pd + 1000 - Date.now();
+    if (wait > 0) { L.pt = setTimeout(() => { L.pt = null; if (this._wlL === L) this._wlLivePaint(L); }, wait); return; }
+    L.pd = Date.now();
+    if (this._wlLiveDraw) this._wlLiveDraw();
+  }
+  /* No live frame (off, stale, closed): the still preview again. */
+  _wlLiveClear(L) {
+    clearTimeout(L.st); clearTimeout(L.pt); L.st = L.pt = null;
+    if (L.hex == null) return;
+    L.hex = null;
+    if (this._wlLiveDraw) this._wlLiveDraw();
+  }
+  _wlLiveStop() {
+    const L = this._wlL;
+    if (!L) return;
+    this._wlL = null;
+    wledIngressKeep(this, false);
+    clearTimeout(L.st); clearTimeout(L.pt); clearTimeout(L.rt);
+    const ws = L.ws;
+    L.ws = null;
+    if (ws) {
+      ws.onmessage = ws.onclose = null;
+      // closing a socket still connecting logs an error in Chromium: let it open, then close it
+      if (ws.readyState === 0) ws.onopen = () => { try { ws.close(); } catch (e) { /* gone */ } };
+      else try { ws.close(); } catch (e) { /* closed already */ }
+    }
+    if (L.hex != null && this._wlLiveDraw) this._wlLiveDraw();
+  }
   /* Detached mid-press or mid-drag (view switch): no pointerup will come, so drop the press (hold timer, drag flags);
      otherwise every later render would wait for a drag end. The deferred render runs on re-attach. */
   disconnectedCallback() {
     super.disconnectedCallback();
     if (this._sheet) this._sheet.close({silent: true});
+    this._wlLiveSync(false); // 1.7.0: the live strip socket closes with the card
     clearTimeout(this._holdT); this._holdT = null;
     for (const n of this.shadowRoot.querySelectorAll(".pressing")) n.classList.remove("pressing");
     if (this._drag || this._sdrag) { this._drag = this._sdrag = false; this._pending = true; }

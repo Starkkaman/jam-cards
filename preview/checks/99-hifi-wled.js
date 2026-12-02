@@ -430,6 +430,241 @@ module.exports = async (page, check) => {
     await kp.close();
   }
 
+  // ---- live strip (1.7.0): the real LEDs through the Huey add-on (fresh pages: the discovery is cached per page) ----
+  // hass.callWS answers the supervisor calls (mode "admin") or rejects them (mode "denied"); window.WebSocket = a fake that
+  // records each socket; the check pushes hello / frame / off / error into the newest one.
+  const LIVE_URL = "/api/hassio_ingress/TOKEN123/api/live?entity_id=light.wl_strip";
+  const livePage = async (w, h, mode = "admin") => {
+    const lp = await browser.newPage({viewport: {width: w, height: h}});
+    const cerr = [];
+    lp.on("pageerror", onErr);
+    await lp.goto(page.url()); await lp.waitForFunction(() => window.__ready); await lp.waitForTimeout(400);
+    lp.on("console", m => { if (m.type() === "error") cerr.push(m.text()); });
+    await lp.evaluate(mode => {
+      const h = window.__hass, L = window.__live = {mode, sup: [], socks: [], cookies: [], fail: false};
+      const prev = h.callWS;
+      h.callWS = function (msg) {
+        if (!msg || msg.type !== "supervisor/api") return prev.call(this, msg);
+        L.sup.push(msg.method + " " + msg.endpoint + (msg.data ? " " + JSON.stringify(msg.data) : ""));
+        if (L.mode === "denied") return Promise.reject({code: "unauthorized", message: "Unauthorized"});
+        if (msg.endpoint === "/addons") return Promise.resolve({addons: [{slug: "core_mosquitto", name: "Mosquitto broker", state: "started"},
+          {slug: "old1_huey", name: "Huey", state: "stopped"}, {slug: "a1b2c3d4_huey", name: "Huey", state: "started"}]});
+        if (msg.endpoint === "/addons/a1b2c3d4_huey/info") return Promise.resolve({slug: "a1b2c3d4_huey", state: "started", ingress_url: "/api/hassio_ingress/TOKEN123/"});
+        if (msg.endpoint === "/ingress/session") return Promise.resolve({session: "abc123session"});
+        if (msg.endpoint === "/ingress/validate_session") return Promise.resolve(null);
+        return Promise.reject(new Error("unknown endpoint"));
+      };
+      const d = Object.getOwnPropertyDescriptor(Document.prototype, "cookie");
+      Object.defineProperty(document, "cookie", {configurable: true, get() { return d.get.call(document); }, set(v) { L.cookies.push(v); d.set.call(document, v); }});
+      class FakeWS {
+        constructor(url) {
+          this.url = url; this.readyState = 0; this.t = performance.now(); L.socks.push(this);
+          setTimeout(() => {
+            if (this.readyState !== 0) return;
+            if (L.fail) { this.readyState = 3; if (this.onclose) this.onclose({code: 1006}); return; }
+            this.readyState = 1; if (this.onopen) this.onopen({});
+          }, 20);
+        }
+        send() { throw new Error("the client sends nothing"); }
+        emit(m) { if (this.readyState === 1 && this.onmessage) this.onmessage({data: typeof m === "string" ? m : JSON.stringify(m)}); }
+        close() { if (this.readyState === 3) return; this.readyState = 3; this.byClient = true; setTimeout(() => { if (this.onclose) this.onclose({code: 1000}); }, 0); }
+        drop() { this.readyState = 3; if (this.onclose) this.onclose({code: 1006}); }
+      }
+      FakeWS.CONNECTING = 0; FakeWS.OPEN = 1; FakeWS.CLOSING = 2; FakeWS.CLOSED = 3;
+      window.WebSocket = FakeWS;
+      // frames: k = 0..n-1; every 10th LED from 3 off, else a colour of its own (tone = a per-frame shift)
+      window.__frame = (n, tone = 0) => { let s = ""; for (let k = 0; k < n; k++) s += k % 10 === 3 ? "000000" : [k * 4 % 256, (200 + tone) % 256, 255 - k * 4 % 256].map(v => v.toString(16).padStart(2, "0")).join(""); return s.toUpperCase(); };
+      window.__emit = m => { const s = L.socks[L.socks.length - 1]; if (s) s.emit(m); };
+    }, mode);
+    return {lp, cerr};
+  };
+  const lstate = p => p.evaluate(() => {
+    const L = window.__live, sr = window.__wl && window.__wl.sr, strip = sr && sr.querySelector(".c-wls"), lv = sr && sr.querySelector(".c-wlive");
+    const cs = n => getComputedStyle(n), d0 = strip && strip.firstElementChild;
+    return {socks: L.socks.length, open: L.socks.filter(s => s.readyState === 1).length, closedByClient: L.socks.filter(s => s.byClient).length,
+      url: (L.socks[L.socks.length - 1] || {}).url || "", sup: L.sup.slice(), cookies: L.cookies.slice(),
+      live: lv ? cs(lv).visibility === "visible" : null, liveText: lv ? lv.textContent : null, liveSize: lv ? parseFloat(cs(lv).fontSize) : 0,
+      liveFont: lv ? cs(lv).fontFamily : "", gradLab: lv ? cs(lv.previousElementSibling).fontFamily : "", liveCase: lv ? cs(lv).textTransform : "",
+      wlv: !!strip && strip.classList.contains("c-wlv"), wmv: !!strip && strip.classList.contains("c-wmv"), woff: !!strip && strip.classList.contains("c-woff"),
+      dots: strip ? [...strip.children].map(d => d.classList.contains("c-wl0") ? "off" : cs(d).backgroundColor) : [],
+      anim: d0 ? cs(d0).animationName : "", trans: d0 ? cs(d0).transitionDuration : "", offRing: (() => { const o = strip && strip.querySelector(".c-wl0"); return o ? [cs(o).backgroundColor, cs(o).borderTopStyle, Math.round(o.getBoundingClientRect().width * 10), Math.round(d0.getBoundingClientRect().width * 10)] : null; })()};
+  });
+  // the dots for a frame of n LEDs: dot i = the LED nearest its centre, floor((i + .5) * n / 44)
+  const want = (n, tone = 0) => Array.from({length: 44}, (_, i) => { const k = Math.min(n - 1, Math.floor((i + .5) * n / 44)); return k % 10 === 3 ? "off" : `rgb(${k * 4 % 256}, ${(200 + tone) % 256}, ${255 - k * 4 % 256})`; });
+  const setLight = (p, st) => p.evaluate(async st => {
+    const h = window.__hass, o = h.states["light.wl_strip"];
+    h.states = {...h.states, "light.wl_strip": {...o, state: st, last_updated: new Date().toISOString()}};
+    window.__wl.card.hass = {...h};
+    await new Promise(r => setTimeout(r, 250));
+  }, st);
+  const esc = p => p.evaluate(async () => { window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true})); await new Promise(r => setTimeout(r, 300)); });
+  const rects = p => p.evaluate(() => [...window.__wl.sr.querySelectorAll(".body *")].filter(n => n.offsetParent).slice(0, 400).map(n => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 2) / 2).join(","); }).join("|"));
+  {
+    const {lp, cerr} = await livePage(1280, 900);
+    // a card on the page, its pop-up closed: no socket
+    await lp.evaluate(async () => {
+      const e = document.createElement("jam-light"); e.setConfig({type: "custom:jam-light", entity: "light.wl_strip"}); e.hass = window.__hass;
+      document.body.append(e); await new Promise(r => setTimeout(r, 400)); e.hass = {...window.__hass}; await new Promise(r => setTimeout(r, 200)); e.remove();
+    });
+    let s = await lstate(lp);
+    check(s.socks === 0 && !s.sup.length, `wled live: a card with its pop-up closed opens no socket and asks the supervisor nothing (${j({n: s.socks, sup: s.sup})})`);
+    check(await open(lp, W), "wled live: the pop-up opens");
+    await lp.waitForTimeout(200);
+    s = await lstate(lp);
+    check(s.socks === 1 && s.open === 1 && /^ws:\/\/127\.0\.0\.1:\d+\/api\/hassio_ingress\/TOKEN123\/api\/live\?entity_id=light\.wl_strip$/.test(s.url),
+      `wled live: the open pop-up opens one socket to <origin><ingress_url>api/live?entity_id=<light> (${j({n: s.socks, url: s.url})})`);
+    check(s.sup.join(" | ") === "get /addons | get /addons/a1b2c3d4_huey/info | post /ingress/session",
+      `wled live: the supervisor calls: the add-ons (the started *_huey), its info (ingress_url), an ingress session (${j(s.sup)})`);
+    check(s.cookies.length === 1 && s.cookies[0] === "ingress_session=abc123session; path=/api/hassio_ingress/; SameSite=Strict",
+      `wled live: the session goes in the ingress_session cookie on /api/hassio_ingress/ (no Secure over http) (${j(s.cookies)})`);
+    const still = (await view(lp));
+    check(s.live === false && s.liveText === "Live" && !s.wlv && still.first === rgbS([255, 175, 84]),
+      `wled live: before a frame the LIVE kicker is hidden and the preview is the still gradient (${j({live: s.live, wlv: s.wlv, a: still.first})})`);
+    const r0 = await rects(lp);
+    await lp.evaluate(f => { window.__emit({t: "hello", entity_id: "light.wl_strip", n: 60}); window.__emit({t: "frame", leds: f}); }, await lp.evaluate(() => window.__frame(60)));
+    await lp.waitForTimeout(50);
+    s = await lstate(lp);
+    const w60 = want(60);
+    check(j(s.dots) === j(w60), `wled live: a 60-LED frame repaints the 44 dots, each the nearest LED (${j({got: s.dots.slice(0, 6), want: w60.slice(0, 6)})})`);
+    check(s.live && s.liveSize === 12 && s.liveFont === s.gradLab && s.liveCase === "uppercase" && s.wlv && !s.wmv && s.anim === "none" && s.trans === "0s",
+      `wled live: LIVE shows beside Gradient (mono 12px, the label style), no shimmer, no transition (${j({live: s.live, sz: s.liveSize, f: s.liveFont, wmv: s.wmv, a: s.anim, t: s.trans})})`);
+    check(s.offRing && s.offRing[0] === "rgba(0, 0, 0, 0)" && s.offRing[1] === "solid" && s.offRing[2] === s.offRing[3],
+      `wled live: an LED that is off (000000) is the empty ring, the same size as a lit dot (${j(s.offRing)})`);
+    // 44 LEDs = one dot each; a sparkle (one lit LED among 300: LED 153, the nearest to dot 22's centre) stays one crisp dot
+    await lp.evaluate(() => window.__emit({t: "frame", leds: window.__frame(44)})); await lp.waitForTimeout(30);
+    s = await lstate(lp);
+    check(j(s.dots) === j(want(44)), `wled live: 44 LEDs = one dot each (${j(s.dots.slice(0, 5))})`);
+    await lp.evaluate(() => { let x = "000000".repeat(300); x = x.slice(0, 153 * 6) + "FFFFFF" + x.slice(154 * 6); window.__emit({t: "frame", leds: x}); }); await lp.waitForTimeout(30);
+    s = await lstate(lp);
+    const lit = s.dots.map((d, i) => (d === "off" ? null : i + ":" + d)).filter(Boolean);
+    check(lit.length === 1 && lit[0] === "22:rgb(255, 255, 255)", `wled live: one lit LED of 300 = one full-white dot, no averaging (${j(lit)})`);
+    // 10 frames a second: no layout shift (the LIVE space was kept before the first frame)
+    let shift = 0;
+    for (let i = 0; i < 10; i++) {
+      await lp.evaluate(t => window.__emit({t: "frame", leds: window.__frame(60, t)}), i * 5); await lp.waitForTimeout(100);
+      if (await rects(lp) !== r0) shift++;
+    }
+    s = await lstate(lp);
+    check(shift === 0 && j(s.dots) === j(want(60, 45)), `wled live: 10 frames/s repaint the dots with no layout shift (${j({shift})})`);
+    // a state update (the pop-up refills) keeps the live frame
+    await lp.evaluate(async () => { window.__wl.card.hass = {...window.__hass}; await new Promise(r => setTimeout(r, 200)); });
+    s = await lstate(lp);
+    check(s.live && j(s.dots) === j(want(60, 45)) && s.socks === 1, `wled live: a refill keeps the frame, LIVE and the one socket (${j({live: s.live, n: s.socks})})`);
+    // {t: off} = the still preview, LIVE hidden
+    await lp.evaluate(() => window.__emit({t: "off"})); await lp.waitForTimeout(50);
+    s = await lstate(lp);
+    check(!s.live && !s.wlv && s.dots[0] === rgbS([255, 175, 84]) && s.dots[43] === rgbS([255, 0, 85]) && !s.dots.includes("off"),
+      `wled live: {t: "off"} = the still gradient again, LIVE hidden (${j({live: s.live, a: s.dots[0]})})`);
+    // the light turns off: the socket closes, the still (dimmed) preview; on again: a new socket
+    await lp.evaluate(() => window.__emit({t: "frame", leds: window.__frame(60)})); await lp.waitForTimeout(30);
+    await setLight(lp, "off");
+    s = await lstate(lp);
+    check(s.open === 0 && s.closedByClient === 1 && !s.live && !s.wlv && s.woff, `wled live: the light off closes the socket, the still preview (off) (${j({open: s.open, live: s.live, woff: s.woff})})`);
+    await setLight(lp, "on"); await lp.waitForTimeout(150);
+    s = await lstate(lp);
+    check(s.socks === 2 && s.open === 1 && s.sup.length === 3, `wled live: on again = a new socket, the discovery and session from the page's cache (${j({n: s.socks, sup: s.sup.length})})`);
+    // closing the pop-up closes the socket
+    await esc(lp);
+    s = await lstate(lp);
+    check(s.open === 0 && s.closedByClient === 2, `wled live: closing the pop-up closes the socket (${j({open: s.open, c: s.closedByClient})})`);
+    // a dropped socket reconnects after 1 s, then 2 s; an error not_wled ends it
+    check(await open(lp, W), "wled live: the pop-up opens again");
+    await lp.waitForTimeout(150);
+    const tDrop = await lp.evaluate(() => { window.__live.fail = true; window.__live.socks[window.__live.socks.length - 1].drop(); return performance.now(); });
+    await lp.waitForTimeout(3400);
+    const times = await lp.evaluate(() => window.__live.socks.slice(-2).map(s => s.t));
+    s = await lstate(lp);
+    const gaps = [Math.round(times[0] - tDrop), Math.round(times[1] - times[0])];
+    check(s.socks === 5 && gaps[0] >= 950 && gaps[0] < 1500 && gaps[1] >= 1950 && gaps[1] < 2600, `wled live: a dropped socket reconnects after 1 s, then 2 s (${j({n: s.socks, gaps})})`);
+    await esc(lp); await lp.evaluate(() => { window.__live.fail = false; });
+    check(await open(lp, W), "wled live: the pop-up opens a third time");
+    await lp.waitForTimeout(150);
+    const n0 = (await lstate(lp)).socks;
+    // the strip down (error unreachable, even before hello): no live data yet, the socket stays open, frames resume
+    await lp.evaluate(() => window.__emit({t: "frame", leds: window.__frame(60)})); await lp.waitForTimeout(30);
+    await lp.evaluate(() => window.__emit({t: "error", entity_id: "light.wl_strip", code: "unreachable", msg: "strip offline"}));
+    await lp.waitForTimeout(1300);
+    s = await lstate(lp);
+    check(s.socks === n0 && s.open === 1 && s.closedByClient === 2 && !s.live && !s.wlv && s.dots[0] === rgbS([255, 175, 84]),
+      `wled live: error unreachable = the still preview, LIVE hidden, the socket stays open (${j({n: s.socks, n0, open: s.open, live: s.live})})`);
+    await lp.evaluate(() => window.__emit({t: "frame", leds: window.__frame(60)})); await lp.waitForTimeout(30);
+    s = await lstate(lp);
+    check(s.live && j(s.dots) === j(want(60)), `wled live: frames resume after unreachable, LIVE again (${j({live: s.live})})`);
+    await lp.evaluate(() => window.__emit({t: "error", entity_id: "light.wl_strip", code: "not_wled", msg: "not a WLED light"}));
+    await lp.waitForTimeout(1500);
+    s = await lstate(lp);
+    check(s.socks === n0 && s.open === 0 && !s.live, `wled live: an error not_wled closes it for good (no reconnect) (${j({n: s.socks, n0, open: s.open})})`);
+    await esc(lp);
+    // reduced motion: at most one repaint a second
+    await lp.emulateMedia({reducedMotion: "reduce"});
+    check(await open(lp, W), "wled live: the pop-up opens with reduced motion");
+    await lp.waitForTimeout(150);
+    const paints = await lp.evaluate(async () => {
+      const strip = window.__wl.sr.querySelector(".c-wls"); let n = 0;
+      const mo = new MutationObserver(() => n++); mo.observe(strip.children[0], {attributes: true});
+      const seen = new Set();
+      for (let i = 0; i < 10; i++) { window.__emit({t: "frame", leds: window.__frame(60, i * 5)}); await new Promise(r => setTimeout(r, 100)); seen.add(getComputedStyle(strip.children[0]).backgroundColor); }
+      await new Promise(r => setTimeout(r, 1100)); mo.disconnect();
+      return {n, seen: seen.size, last: getComputedStyle(strip.children[0]).backgroundColor};
+    });
+    check(paints.seen <= 2 && paints.last === want(60, 45)[0], `wled live, reduced motion: 10 frames in a second = at most 2 repaints, the latest frame last (${j(paints)})`);
+    await esc(lp); await lp.emulateMedia({reducedMotion: "no-preference"});
+    // live: false = no socket
+    const n1 = (await lstate(lp)).socks;
+    check(await open(lp, W, {live: false}), "wled live: a card with live: false opens its pop-up");
+    await lp.waitForTimeout(200);
+    s = await lstate(lp);
+    check(s.socks === n1 && !s.live, `wled live: live: false opens no socket (${j({n: s.socks, n1})})`);
+    await esc(lp);
+    check(!cerr.length, "wled live: no console errors" + (cerr.length ? " — " + cerr.slice(0, 3).join("; ") : ""));
+    await lp.close();
+  }
+  // a non-admin user: the supervisor calls reject -> the still preview, no socket, nothing on the console; is_admin false = no call
+  {
+    const {lp, cerr} = await livePage(1280, 900, "denied");
+    check(await open(lp, W), "wled live, non-admin: the pop-up opens");
+    await lp.waitForTimeout(300);
+    let s = await lstate(lp);
+    const v0 = await view(lp);
+    check(s.socks === 0 && s.sup.length === 1 && !s.live && !s.wlv && v0.first === rgbS([255, 175, 84]) && v0.dots === 44,
+      `wled live, non-admin: the supervisor refuses, no socket, the still preview, LIVE hidden (${j({n: s.socks, sup: s.sup, live: s.live})})`);
+    await esc(lp);
+    check(await open(lp, W), "wled live, non-admin: the pop-up opens again");
+    await lp.waitForTimeout(200);
+    s = await lstate(lp);
+    check(s.sup.length === 1 && s.socks === 0, `wled live, non-admin: the miss is cached for the page (no new supervisor call) (${j(s.sup)})`);
+    await esc(lp);
+    await lp.evaluate(() => { window.__hass.user = {...(window.__hass.user || {}), is_admin: false}; window.__live.mode = "admin"; });
+    const {lp: lp2, cerr: cerr2} = await livePage(1280, 900);
+    await lp2.evaluate(() => { window.__hass.user = {...(window.__hass.user || {}), is_admin: false}; });
+    check(await open(lp2, W), "wled live, is_admin false: the pop-up opens");
+    await lp2.waitForTimeout(300);
+    const s2 = await lstate(lp2);
+    check(!s2.sup.length && s2.socks === 0 && !s2.live, `wled live, is_admin false: no supervisor call, no socket (${j({sup: s2.sup, n: s2.socks})})`);
+    check(!cerr.length && !cerr2.length, "wled live, non-admin: no console errors" + (cerr.length + cerr2.length ? " — " + [...cerr, ...cerr2].slice(0, 3).join("; ") : ""));
+    await lp.close(); await lp2.close();
+  }
+  // a phone (360x720) and the kiosk (961x601): LIVE shows, 10 frames/s, no shift, the pop-up still fits
+  for (const [w, h, extra] of [[360, 720, {}], [961, 601, {size: "kiosk"}]]) {
+    const {lp, cerr} = await livePage(w, h);
+    check(await open(lp, W, extra), `wled live ${w}x${h}: the pop-up opens`);
+    await lp.waitForTimeout(200);
+    const r0 = await rects(lp);
+    let shift = 0;
+    for (let i = 0; i < 10; i++) {
+      await lp.evaluate(t => window.__emit({t: "frame", leds: window.__frame(120, t)}), i * 5); await lp.waitForTimeout(100);
+      if (await rects(lp) !== r0) shift++;
+    }
+    const s = await lstate(lp), v1 = await view(lp);
+    check(s.socks === 1 && s.live && j(s.dots) === j(want(120, 45)) && shift === 0 && v1.bodyScroll <= 1 && v1.face[0] >= 0 && v1.face[1] <= v1.face[2],
+      `wled live ${w}x${h}: frames repaint the dots, LIVE shows, no layout shift, the pop-up fits (no body scroll) (${j({n: s.socks, live: s.live, shift, bs: v1.bodyScroll, face: v1.face, sz: s.liveSize})})`);
+    if (extra.size) check(s.liveSize === 15, `wled live kiosk: LIVE takes the kiosk label size (15px) (${s.liveSize})`);
+    await esc(lp);
+    const s3 = await lstate(lp);
+    check(s3.open === 0 && !cerr.length, `wled live ${w}x${h}: closing closes the socket, no console errors (${j({open: s3.open, cerr: cerr.slice(0, 2)})})`);
+    await lp.close();
+  }
+
   page.off("pageerror", onErr);
   check(!errs.length, "wled: no page errors" + (errs.length ? " — " + errs.slice(0, 4).join("; ") : ""));
 };
