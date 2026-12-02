@@ -3,9 +3,9 @@
 // siblings; hass.services with rest_command.wled_json), on scratch cards of the dark/1280 page and a 961x601 kiosk page:
 //   - detection: the wled platform (hass.entities) or `wled: true` gives the WLED pop-up, `wled: false` / another light not;
 //     the siblings come from the light's device by translation key (not the playlist / live override / segment-1 selects);
-//   - order (2026-12-02, not a kiosk): Presets, Brightness, then the Colour | Animation switch (two 44px keys, aria-pressed,
-//     Colour on open): Colour = Gradient, then "Single colour" (Temperature + Colour), closed by default; Animation = the
-//     effects (preview/checks/99-hifi-light-fit.js: both tabs fit every phone);
+//   - order (2026-12-02, not a kiosk): Brightness, then the Colour | Animation switch (two 44px keys, aria-pressed, Colour
+//     on open): Colour = Presets, Gradient (stop keys: a swatch + "1" / "2" / "3", aria-label "Colour N"), then "Single
+//     colour" (Temperature + Colour), closed by default; Animation = the effects (preview/checks/99-hifi-light-fit.js: both tabs fit every phone);
 //   - Gradient: a 44-dot strip preview (stop 1 at the left, stop 3 at the right), three stops; a stop opens the compact
 //     picker (a hue strip, whites, your colours): keys = one rest_command call 250 ms after the burst, a drag sends at most
 //     every 300 ms (>= 250 ms apart) and once on release; payload = {seg: [{id: 0, col: [3 stops], pal: the Blend index}]};
@@ -70,7 +70,7 @@ module.exports = async (page, check) => {
     const cols = gridKeys.length ? new Set(gridKeys.slice(0, 6).map(b => Math.round(R(b).left))).size : 0;
     const strip = q(".c-wls"), dot0 = strip && strip.firstElementChild;
     return {blocks: blocks.join(","), kick: (q(".kick") || {}).textContent || "", dots: dots.length, first: dots[0], mid: dots[22], last: dots[43],
-      stops: [...sr.querySelectorAll(".c-wst .c-k")].map(b => b.textContent), picker: !!q(".c-wpk"), hue: !!q('[data-key="wl:hue"]'),
+      stops: [...sr.querySelectorAll(".c-wst .c-k")].map(b => b.getAttribute("aria-label") + "=" + b.textContent), picker: !!q(".c-wpk"), hue: !!q('[data-key="wl:hue"]'),
       blend: [...sr.querySelectorAll(".c-wbl .c-k")].map(b => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(","),
       more: !!q('[data-key="wl:more"]'), pals: pl ? pl.children.length : 0, palScroll: pl ? pl.scrollHeight > pl.clientHeight + 2 : null,
       search: !!q(".c-wq"), favs: [...sr.querySelectorAll(".c-wfv .c-k")].map(b => b.textContent).join(","),
@@ -121,9 +121,9 @@ module.exports = async (page, check) => {
   // ---- the desktop pop-up (dark, 1280) ----
   check(await open(page, W), "wled: the strip's pop-up opens");
   let v = await view(page), tb = await tabs(page);
-  check(v.blocks === "Presets,Brightness,Gradient,Single colour" && tb === "Colour:true,Animation:false" && /WLED/.test(v.kick) && v.oneOpen === "false" && !v.ct && !v.hs && !v.search,
-    `wled: Presets, Brightness, the Colour | Animation switch on Colour: Gradient, then "Single colour" closed (no Temperature / Colour sliders); kicker says WLED (${j({b: v.blocks, tb, k: v.kick, one: v.oneOpen})})`);
-  check(v.dots === 44 && v.first === rgbS([255, 175, 84]) && v.last === rgbS([255, 0, 85]) && v.mid !== v.first && v.mid !== v.last && v.stops.join() === "Colour 1,Colour 2,Colour 3",
+  check(v.blocks === "Brightness,Presets,Gradient,Single colour" && tb === "Colour:true,Animation:false" && /WLED/.test(v.kick) && v.oneOpen === "false" && !v.ct && !v.hs && !v.search,
+    `wled: Brightness, the Colour | Animation switch on Colour: Presets, Gradient, then "Single colour" closed (no Temperature / Colour sliders); kicker says WLED (${j({b: v.blocks, tb, k: v.kick, one: v.oneOpen})})`);
+  check(v.dots === 44 && v.first === rgbS([255, 175, 84]) && v.last === rgbS([255, 0, 85]) && v.mid !== v.first && v.mid !== v.last && v.stops.join() === "Colour 1=1,Colour 2=2,Colour 3=3",
     `wled: the strip preview = 44 dots from stop 1 (the light's colour) to stop 3, three stops (${j({n: v.dots, a: v.first, m: v.mid, z: v.last, s: v.stops})})`);
   check(v.blend === "Color Gradient*,Colors 1&2,Colors Only,Color 1" && v.more && !v.pals,
     `wled: Blend = the four colour palettes, "* Color Gradient" pressed; More palettes closed (${v.blend})`);
@@ -132,7 +132,7 @@ module.exports = async (page, check) => {
   await shot(page, "wled-desktop-dark.png");
   await toTab(page, "anim");
   v = await view(page); tb = await tabs(page);
-  check(v.blocks === "Presets,Brightness,Animation" && tb === "Colour:false,Animation:true" && !v.dots, `wled: the Animation key swaps Gradient + Single colour for the effects (${j({b: v.blocks, tb})})`);
+  check(v.blocks === "Brightness,Animation" && tb === "Colour:false,Animation:true" && !v.dots, `wled: the Animation key swaps Gradient + Single colour for the effects (${j({b: v.blocks, tb})})`);
   check(v.search && v.favs === "Solid,Breathe,Colorloop,Rainbow,Fire 2012,Twinkle,Aurora" && v.fx[0] === "Solid" && v.fx.length === 40 && v.fxPressed === "Blends" &&
     v.cols >= 2 && v.cols <= 3 && v.gridScroll && v.gridH >= 3 * 44 && v.bodyScroll <= 1 && v.speed && v.intensity,
     `wled: Animation = search, Favourites, 40 effects (Solid first, Blends pressed) in ${v.cols} columns; the grid fills the height left (${v.gridH}px) and scrolls, the body does not (${v.bodyScroll}); Speed + Intensity (${j({f: v.favs, fx0: v.fx[0], n: v.fx.length, p: v.fxPressed})})`);
@@ -223,7 +223,7 @@ module.exports = async (page, check) => {
   v = await view(page);
   await toTab(page, "anim");
   const va = await view(page);
-  check(!v.moving && v.blocks === "Presets,Brightness,Gradient,Single colour" && va.blocks === "Presets,Brightness,Animation" && !va.speed && !va.intensity && !v.more && va.fxPressed === "Solid" &&
+  check(!v.moving && v.blocks === "Brightness,Presets,Gradient,Single colour" && va.blocks === "Brightness,Animation" && !va.speed && !va.intensity && !v.more && va.fxPressed === "Solid" &&
     v.blend === "Color Gradient,Colors 1&2,Colors Only,Color 1",
     `wled: a strip without siblings: Solid = no shimmer, no Speed / Intensity / More palettes, Blend from WLED's own indexes (${j({m: v.moving, b: v.blocks, ba: va.blocks, bl: v.blend})})`);
   await toTab(page, "colour");
@@ -236,7 +236,7 @@ module.exports = async (page, check) => {
   v = await view(page);
   c = await act(() => click(page, '[data-key="wl:b4"]'));
   check(v.note && v.note[0] === "Gradients need the WLED command in Home Assistant" && v.note[1] >= 13 && v.note[2] && !v.dots && !v.stops.length && !v.blend && v.more && !c.length &&
-    v.blocks === "Presets,Brightness,Gradient,Single colour",
+    v.blocks === "Brightness,Presets,Gradient,Single colour",
     `wled: no command service -> no strip, stops or Blend; one quiet line; More palettes stays (${j({note: v.note, d: v.dots, more: v.more})})`);
   await page.evaluate(() => { window.__hass.services.rest_command = window.__wlSaved; window.__hass.services.script = {...window.__hass.services.script, my_wled: {}}; });
   check(await open(page, W, {wled_command: "script.nope"}), "wled: the pop-up opens with a wled_command HA lacks");

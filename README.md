@@ -292,7 +292,7 @@ entities: [binary_sensor.front_door, lock.back_door]
 The card is painted in the light's own colour (at full value); big name, brightness number, a brightness strip and a
 power corner in shades of that colour. Tap the corner to switch the light on/off, drag sideways to dim, tap anywhere else
 to open the light pop-up: brightness bar, two whites or WLED preset cards, hue strip, "Your colours" (saved per HA user),
-group members and an off-timer. Keyboard: Enter = pop-up, P or Shift+Enter = power, ←/→ = ±10 %.
+group members. Keyboard: Enter = pop-up, P or Shift+Enter = power, ←/→ = ±10 %.
 On very mid-tone colours (where neither black nor cream text is readable) the name and number sit on black label plates.
 
 A group light (one with member lights) takes the average colour of its members that are on, says "2 of 3 on" while only
@@ -313,7 +313,7 @@ release (`light.turn_on` with `hs_color` / `color_temp_kelvin`, which also turns
 The Hi-Fi pop-up, top to bottom: a group's member chips (tap a chip to choose which bulbs the controls change; its small
 I / O paddle switches just that bulb), **Presets** (the two whites as slim keys: a swatch dot, the name and the kelvin, or
 the WLED presets; then your colours and Save this), **Brightness**, **Temperature**, **Colour**, "In this group" (every
-bulb's own brightness and paddle) and Turn off in. There is no power key in its header: the card's own power switches the
+bulb's own brightness and paddle). There is no power key in its header: the card's own power switches the
 light or the whole group.
 
 **WLED strips** (a light of the `wled` integration, or `wled: true`) get a WLED pop-up: Presets (the whites, your colours and
@@ -356,7 +356,6 @@ entity: light.living_room
 | `whites` | Two `{name, kelvin}` (default Cozy 2200 / Clean 4000; whites edited in the pop-up win) |
 | `preset_entity` | A `select` of presets (e.g. WLED) shown as cards instead of the whites |
 | `presets` | Extra pop-up chips: `{name, color_temp_kelvin or rgb_color, brightness_pct}` |
-| `timer_script` | Off-timer script (default `script.jam_light_off_in`, fields `entity_id` + `minutes`; the row hides without it) |
 | `show_brightness`, `show_color_temp`, `show_color`, `show_members` | Show/hide pop-up parts (whites, hue / saturation sliders + your colours, group members) |
 | `member_bands` | Group lights: `full` (default, bands down the whole right edge, black power corner on top) or `corner` (a block under the power corner) |
 | `tap_action`, `hold_action` | Card actions (default tap and hold: the pop-up; the power corner always toggles) |

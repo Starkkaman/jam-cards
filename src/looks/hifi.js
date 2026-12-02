@@ -22,7 +22,7 @@
   const MONO = '"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
   /* Calm's own class names carry a "c-" prefix in the DOM and the CSS (the cards' own sheets stay adopted next to the pack,
      and their .k / .dock / .lc / .src ... must never reach a Calm node). C("a b") -> "c-a c-b"; ce = el with C. */
-  const CM_NAMES = new Set("msl mch msel mpk mdt moff mdead mnm chp prs prow hsr thin lpop wtabs wsw tvc mhint nosel cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc wlg wls wmv woff wst wsk wsc wpk wsws wbl wbh wmore wpl wan wq wfv wfx wsp wsl wone wdis wnote wkp wled wpr".split(" "));
+  const CM_NAMES = new Set("msl mch msel mpk mdt moff mdead mnm chp prs prow hsr thin lpop wtabs wgc wsw tvc mhint nosel cont hum hband hflt htc htv hv hgr hgf hrow acc tank kart kroom krt krk kmus kmus2 kmid kmrow klib kmsub kall kml kmroot kmtabs kmtab kmmain kbon kmgrid kmbar kmq kmfield kmph kmcaret kmkb kmkr kmkey kmwide kmspace kmgo kmt kmtp kmtx kmmore kmhit kmmenu kmmbox kmmh kmmsg kmtoast kmcount kmpg kmhome kmon kmont kmonk kmtop kmside kmp3 kmp kmpidle kmpcov kmpa kmpi kmpt kmpk kmpv kmpn kmpb kmsk kmz kmzs kmzs1 kmzh kmzn kmzw kmzt kmzm kmzx kmzk kmzv kmzl kmzr xs swp half lt rds rd rv rs word spkl spn rms nohum rm rmc rmv rmn gph clim wxp wxn wxt wxw wxb wxc wxs wxd wxi wxf fd today fdn fbar fnow flo fhi fds attr fb fsep hfe pale tone tones tl tv tchip afc akeys al alert an aname appl asub away bh big blk cc cg chev chips3 clk clt cm cmb cmp conf cp cw d dash dis dock dpad dr dw dz echo engr f fl gh gr grille hf hs hue ic ind inp irlens k k2 k3 kalloff kcol kdoor kdt kh khome kio klock kmed kp2 kplace kspk kt ktop ktv l lab lc led lg lit lr lst mc mem mini msub mtitle nm note np o ofl ofx og okk on open or pb pcrow pd-off pd-on pn ppl prog pt ptag pwg pwr quiet r rc red nro rcmp rem remote rg rh rk rk3 rk4 rkey ro rock-off rock-on round rt s sc scn seam seg7 sg sm solo sq src srt static sum sumh swin swrow tab tg tp tx u vf vrow vsteps w warn wd wh wide xl yc wlg wls wmv woff wst wsk wsc wpk wsws wbl wbh wmore wpl wan wq wfv wfx wsp wsl wone wdis wnote wkp wled wpr".split(" "));
   const C = s => String(s).split(/\s+/).filter(Boolean).map(n => (CM_NAMES.has(n) ? "c-" + n : n)).join(" ");
   const ce = (tag, cls, text) => el(tag, cls ? C(cls) : cls, text);
   const cmark = m => String(m).replace(/class="([^"]+)"/g, (x, k) => `class="${C(k)}"`);
@@ -408,8 +408,9 @@
      two columns. Phone fit (2026-12-02, .c-lpop): every phone light pop-up shows whole without scrolling its body (360x720
      up): a 36px brightness / temperature / colour track (44px hit area), 12px block gaps, the whites and your colours in one
      wrapping row (44px colour squares), a small top gap and head on narrow screens; a WLED strip shows Presets and
-     Brightness, then a Colour | Animation switch (card._wlTab, Colour on each open) over Gradient + Single colour or the
-     effects; its effect grid and palette list fill the height left and scroll inside. Kiosk pop-ups keep their layout. */
+     Brightness, then a Colour | Animation switch (card._wlTab, Colour on each open): Colour = Presets, Gradient (its stop
+     keys a swatch + the number), Single colour (opening it folds the gradient into one closed row, and back); Animation = the
+     effects, the grid and the palette list filling the height left and scrolling inside. Kiosk pop-ups keep their layout. */
   function lightPop(card) {
     const c = card._config, h = card._hass, name = card._name();
     card._loadColors();
@@ -606,7 +607,17 @@
   /* Gradient: the strip, the three stops (tap one: the compact picker, a hue strip plus whites and your colours), Blend, More
      palettes. Without the WLED command in HA only a quiet line (and More palettes, which goes through the select). */
   function wlGradient(card, wl, s, now) {
-    const c = card._config, kio = c.size === "kiosk", on = !!s && s.state === "on", box = blk("Gradient"); box.classList.add(C("wlg"));
+    const c = card._config, kio = c.size === "kiosk", on = !!s && s.state === "on";
+    if (!kio && card._wlOne) {
+      // Single colour open (2026-12-02, so it fits a phone): the gradient folds into one closed row; a tap brings it back and
+      // closes Single colour (one of the two open at a time)
+      const box = ce("div", "blk wlg wgc"), b = ce("button", "k wdis"); b.type = "button"; b.dataset.key = "wl:grad"; b.setAttribute("aria-expanded", "false");
+      b.append(ce("span", "kl", "Gradient"), ce("span", "chev", "+"));
+      b.addEventListener("click", e => { e.stopPropagation(); card._wlOne = false; fillPop(card); });
+      box.append(b);
+      return box;
+    }
+    const box = blk("Gradient"); box.classList.add(C("wlg"));
     let more = null;
     if (wl.palette && now.opts.length) {
       more = key("More palettes", null, () => { card._wlMore = !card._wlMore; card._wlStop = null; fillPop(card); }, {key: "wl:more", cls: "wmore"});
@@ -627,7 +638,7 @@
         const k = key("", null, () => { card._wlStop = card._wlStop === i ? null : i; card._wlMore = false; fillPop(card); }, {key: "wl:stop" + i, cls: "wsk", aria: `Colour ${i + 1}`});
         k.setAttribute("aria-expanded", String(card._wlStop === i));
         const sw = ce("i", "wsc"); sw.style.setProperty("--c", rgbCss(rgb)); sw.setAttribute("aria-hidden", "true"); sws.push(sw);
-        k.append(sw, ce("span", "kl", `Colour ${i + 1}`)); stops.append(k);
+        k.append(sw, ce("span", "kl", kio ? `Colour ${i + 1}` : String(i + 1))); stops.append(k); // a phone: the swatch + its number (aria-label "Colour N"), never truncated
       });
       box.append(strip, stops);
       const si = card._wlStop;
@@ -725,7 +736,11 @@
     const box = ce("div", "blk wone"), open = !!card._wlOne;
     const b = ce("button", "k wdis"); b.type = "button"; b.dataset.key = "wl:one"; b.setAttribute("aria-expanded", String(open));
     b.append(ce("span", "kl", "Single colour"), ce("span", "chev", open ? "−" : "+"));
-    b.addEventListener("click", e => { e.stopPropagation(); card._wlOne = !card._wlOne; fillPop(card); });
+    b.addEventListener("click", e => {
+      e.stopPropagation(); card._wlOne = !card._wlOne;
+      if (card._wlOne && card._config.size !== "kiosk") card._wlStop = card._wlMore = null; // not a kiosk: the gradient folds away
+      fillPop(card);
+    });
     box.append(b);
     if (open) box.append(...kids);
     return box;
@@ -802,31 +817,36 @@
       if (whEl || ycEl) { const row = ce("div", "prow"); row.append(...[whEl, ycEl].filter(Boolean)); pre.push(row); }
       if (pgEl) pre.push(pgEl);
     }
+    let presetBlk = null;
     if (pre.length) {
       let pb;
       if (wl && kio) { const row = ce("div", "wpr"); row.append(...pre); pb = blk("Presets", row); } // the WLED kiosk: one row that scrolls sideways
       else pb = blk("Presets", ...pre);
       pb.classList.add(C("prs"));
-      parts.push(["L", none && !pgEl ? aim(pb) : pb]); // dimmed whole unless it holds the WLED presets
+      presetBlk = none && !pgEl ? aim(pb) : pb; // dimmed whole unless it holds the WLED presets
     }
+    const wlNowV = wl ? wlNow(card, wl, s) : null, one = [];
+    const wlAn = wl ? wlAnimation(card, wl, s, wlNowV) : null, wlTabs = !!wl && !kio && !!wlAn; // the WLED Colour | Animation switch
+    if (presetBlk && !wlTabs) parts.push(["L", presetBlk]);
     if (c.show_brightness !== false && lightDims(s)) parts.push(["L", aim(blk("Brightness", fader({card, orient: "h", value: card._selPct(s), lit: on, color: col, cls: kio ? "big" : "thin",
       label: "Brightness", live: setPct, commit: setPct})))]);
-    const wlNowV = wl ? wlNow(card, wl, s) : null, one = [];
     let wlAnim = false; // the WLED phone / desktop pop-up shows its Animation tab
     if (wl) {
-      const an = wlAnimation(card, wl, s, wlNowV);
+      const an = wlAn;
       if (kio) { parts.push(["L", wlGradient(card, wl, s, wlNowV)]); if (an) parts.push(["R", an]); }
       else if (!an) parts.push(["L", wlGradient(card, wl, s, wlNowV)]);
       else {
-        // 2026-12-02: a two-key switch under Brightness: Colour (Gradient + Single colour) | Animation (the effects); Colour on
-        // each open (lightPop), the choice kept while the pop-up is open
+        // 2026-12-02: a two-key switch under Brightness: Colour (Presets, Gradient, Single colour) | Animation (the effects, the
+        // grid taking the presets' height too); Colour on each open (lightPop), the choice kept while the pop-up is open
         wlAnim = card._wlTab === "anim";
         const tb = ce("div", "wtabs"); tb.setAttribute("role", "group"); tb.setAttribute("aria-label", "Show");
         for (const [k, t] of [["colour", "Colour"], ["anim", "Animation"]]) {
           tb.append(key(t, null, () => { if ((card._wlTab === "anim") === (k === "anim")) return; card._wlTab = k; card._wlStop = null; card._wlMore = false; fillPop(card); },
             {key: "wl:tab:" + k, pressed: wlAnim === (k === "anim")}));
         }
-        parts.push(["L", tb], ["L", wlAnim ? an : wlGradient(card, wl, s, wlNowV)]);
+        parts.push(["L", tb]);
+        if (wlAnim) parts.push(["L", an]);
+        else { if (presetBlk) parts.push(["L", presetBlk]); parts.push(["L", wlGradient(card, wl, s, wlNowV)]); }
       }
     }
     // 2026-12-01: the kelvin slider shows with the colour sliders too (85817aa kept it to colour-temperature-only lights,
@@ -3296,7 +3316,7 @@ div.c-rd{cursor:default}
    A 36px track for Brightness (.c-thin: a 52px cap with the number at 15px), Temperature and the colour sliders; the
    fader's ::before (5px over and under the padding box) keeps the hit area 44px tall. 12px between blocks; the whites and your colours share one wrapping row
    (44px colour squares, Save beside them); Hue / Saturation put the name and the value beside the track; the member chips and
-   the "In this group" rows 44px. WLED: Presets, Brightness, the Colour | Animation switch, then the tab; the face keeps one
+   the "In this group" rows 44px. WLED: Brightness, the Colour | Animation switch, then the tab; the face keeps one
    height and the effect grid / palette list take what is left (each scrolls inside itself). */
 .c-hf.c-thin{height:36px;border-radius:10px}
 .c-hf.c-thin .c-fl{border-radius:7px}

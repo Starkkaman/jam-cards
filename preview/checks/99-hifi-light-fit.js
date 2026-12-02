@@ -10,9 +10,12 @@
 //   - the Brightness track is 36 +- 1px tall with a hit area >= 44px (its ::before), a cap >= 44px wide with a >= 15px
 //     number; Temperature / Hue / Saturation tracks are 36 +- 1px too;
 //   - every text >= 12px; every button / input / slider >= 44px (sliders: the hit area);
-//   - WLED: the Colour | Animation switch (two keys, aria-pressed, 44px), opens on Colour; Colour = Gradient + Single
-//     colour, Animation = the effects (search, favourites, grid, Speed / Intensity) and the grid scrolls inside itself.
-// At 360x720 also: the tab choice survives a state update (a refill) while open and resets to Colour on the next open.
+//   - WLED: Brightness, then the Colour | Animation switch (two keys, aria-pressed, 44px), opens on Colour; Colour =
+//     Presets, Gradient (stop keys: a swatch + "1" / "2" / "3", aria-label "Colour N", labels not truncated), Single colour;
+//     Single colour open (every phone) folds the gradient into one closed "Gradient" row and still fits; Animation = the
+//     effects (search, favourites, grid, Speed / Intensity), the grid >= 150px (3 rows) and scrolling inside itself.
+// At 360x720 also: the tab choice survives a state update (a refill) while open and resets to Colour on the next open;
+// Single colour and the gradient are never open together (the Gradient row closes Single colour).
 // JAM_FIT_LOG=1 prints body vs available per pop-up and viewport.
 // Contract: module.exports = async (page, check) => {}.
 module.exports = async (page, check) => {
@@ -22,7 +25,7 @@ module.exports = async (page, check) => {
   const PHONES = [["Galaxy A32", 360, 720], ["S21+", 384, 780], ["iPhone 13", 390, 763], ["iPhone 14 Pro", 393, 780], ["Pixel 9a", 411, 840], ["iPhone 16 Pro Max", 440, 880]];
   const W = "light.wl_strip", PE = {preset_entity: "select.wl_strip_preset"};
   const CASES = [["group", "light.gs_sconces", {}, null], ["single", "light.gs_lamp", {}, null], ["wled colour", W, {}, "colour"], ["wled animation", W, {}, "anim"],
-    ["wled+preset colour", W, PE, "colour"], ["wled+preset animation", W, PE, "anim"], ["ct only", "light.kitchen_lamp", {}, null],
+    ["wled+preset colour", W, PE, "colour"], ["wled+preset animation", W, PE, "anim"], ["wled single colour", W, {}, "one"], ["wled+preset single colour", W, PE, "one"], ["ct only", "light.kitchen_lamp", {}, null],
     ["brightness only", "light.garage", {}, null], ["on/off", "light.gs_onoff", {}, null]];
   const open = (p, entity, extra) => p.evaluate(async ([entity, extra]) => {
     for (const s of [...document.querySelectorAll(".jam-sheet-host")].reverse()) window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
@@ -63,17 +66,20 @@ module.exports = async (page, check) => {
     }
     const wide = [...body.querySelectorAll("*")].filter(n => shown(n) && !n.closest("[data-scroll]")).filter(n => { const r = R(n); return r.width && (r.right > br.right + 1 || r.left < br.left - 1); })
       .map(n => n.className.toString().slice(0, 20) + ":" + Math.round(R(n).right));
-    const labOf = b => { const l = b.querySelector(":scope > .c-lab, :scope > .c-bh > .c-lab"); return l ? l.textContent : b.classList.contains("c-wone") ? "Single colour" : ""; };
+    const labOf = b => { const l = b.querySelector(":scope > .c-lab, :scope > .c-bh > .c-lab"); return l ? l.textContent : b.classList.contains("c-wone") ? "Single colour" : b.classList.contains("c-wgc") ? "Gradient" : ""; };
+    const stops = [...sr.querySelectorAll(".c-wst .c-k")].map(b => { const l = b.querySelector(".kl"); return [b.getAttribute("aria-label"), l.textContent, l.scrollWidth <= l.clientWidth, !!b.querySelector(".c-wsc")]; });
     const tabs = [...sr.querySelectorAll(".c-wtabs .c-k")].map(b => [b.textContent, b.getAttribute("aria-pressed"), Math.round(R(b).height)]);
     const grid = q(".c-wfx");
-    return {bodyScroll: body.scrollHeight, bodyClient: body.clientHeight, avail: Math.round(avail), head: Math.round(innerHeight - avail),
+    const last = body.lastElementChild;
+    return {content: last ? Math.round(R(last).bottom - br.top + 4) : 0, bodyScroll: body.scrollHeight, bodyClient: body.clientHeight, avail: Math.round(avail), head: Math.round(innerHeight - avail),
       onScreen: fr.top >= -1 && fr.bottom <= innerHeight + 1, hScroll: body.scrollWidth - body.clientWidth, pageW: document.scrollingElement.scrollWidth - innerWidth,
       timer: /Turn off in/i.test(face.textContent) || !!q('[data-key="t15"],[data-key="t30"],[data-key="t60"]'),
       bri: bri ? {h: Math.round(R(bri).height * 10) / 10, hit: Math.round(hit(bri)), capW: Math.round(R(cap).width), num: parseFloat(cs(num).fontSize)} : null,
       tones, small, tiny, wide: wide.slice(0, 4), tabs,
       blocks: [...sr.querySelectorAll(".body .c-blk")].filter(b => !b.parentElement.closest(".c-blk")).map(labOf).filter(Boolean).join(","),
       grid: grid ? {h: Math.round(grid.clientHeight), scroll: grid.scrollHeight > grid.clientHeight + 2, ov: cs(grid).overflowY} : null,
-      search: !!q(".c-wq"), speed: !!q('[data-key="wl:speed"]')};
+      search: !!q(".c-wq"), speed: !!q('[data-key="wl:speed"]'), stops, folded: !!q(".c-wgc") && !q(".c-wst") && !q(".c-wbl"),
+      one: (q('[data-key="wl:one"]') || {getAttribute: () => null}).getAttribute("aria-expanded")};
   });
   const browser = page.context().browser();
   for (const [phone, w, h] of PHONES) {
@@ -84,8 +90,9 @@ module.exports = async (page, check) => {
       const at = `light fit ${phone} ${w}x${h} ${name}`;
       if (!(await open(p, entity, extra))) { check(false, `${at}: the pop-up opens`); continue; }
       if (tb === "anim" && !(await tab(p, "anim"))) { check(false, `${at}: the Animation key exists`); continue; }
+      if (tb === "one") await p.evaluate(async () => { window.__lf.sr.querySelector('[data-key="wl:one"]').click(); await new Promise(r => setTimeout(r, 250)); });
       const v = await view(p);
-      if (LOG) console.log(`${at}: body ${v.bodyScroll} / client ${v.bodyClient} / available ${v.avail}, head ${v.head}${v.grid ? ", grid " + v.grid.h : ""} | ${v.blocks}`);
+      if (LOG) console.log(`${at}: content ${v.content}, body ${v.bodyScroll} / client ${v.bodyClient} / available ${v.avail}, head ${v.head}${v.grid ? ", grid " + v.grid.h : ""} | ${v.blocks}`);
       check(v.bodyScroll <= v.bodyClient + 1 && v.onScreen && v.head <= 120,
         `${at}: the body does not scroll (${v.bodyScroll} vs ${v.bodyClient}, available ${v.avail}), the face is on screen (${v.onScreen}), head ${v.head} <= 120`);
       check(v.hScroll <= 1 && v.pageW <= 1 && !v.wide.length, `${at}: no horizontal overflow (${j({body: v.hScroll, page: v.pageW, wide: v.wide})})`);
@@ -95,7 +102,8 @@ module.exports = async (page, check) => {
           `${at}: Brightness = a 36px track (hit area >= 44, cap >= 44 wide, number >= 15px) (${j(v.bri)})`);
       } else check(!v.bri, `${at}: an on / off light has no Brightness (${j(v.bri)})`);
       check(v.tones.every(x => Math.abs(x - 36) <= 1), `${at}: Temperature / Hue / Saturation tracks are 36px (${j(v.tones)})`);
-      if (name === "single" || name === "group") check(v.tones.length === 3, `${at}: Temperature, Hue and Saturation show (${j(v.tones)})`);
+      if (name === "single" || name === "group" || name === "wled single colour") check(v.tones.length === 3, `${at}: Temperature, Hue and Saturation show (${j(v.tones)})`);
+      if (name === "wled+preset single colour") check(v.tones.length === 2, `${at}: Hue and Saturation show (preset_entity: no whites, no kelvin slider) (${j(v.tones)})`);
       if (name === "ct only") check(v.tones.length === 1, `${at}: the Temperature slider shows (${j(v.tones)})`);
       check(!v.tiny.length, `${at}: every text >= 12px (${j(v.tiny.slice(0, 6))})`);
       check(!v.small.length, `${at}: every target >= 44px (${j(v.small.slice(0, 6))})`);
@@ -104,9 +112,12 @@ module.exports = async (page, check) => {
         check(v.tabs.length === 2 && v.tabs[0][0] === "Colour" && v.tabs[1][0] === "Animation" && v.tabs.every(x => x[2] >= 44) &&
           v.tabs[0][1] === String(!anim) && v.tabs[1][1] === String(anim),
           `${at}: the Colour | Animation switch, ${anim ? "Animation" : "Colour"} pressed (${j(v.tabs)})`);
-        if (anim) check(v.blocks === "Presets,Brightness,Animation" && v.search && v.speed && v.grid && v.grid.scroll && v.grid.ov === "auto" && v.grid.h >= 44,
-          `${at}: Animation = Presets, Brightness, then the effects; the grid scrolls inside itself (${j({b: v.blocks, g: v.grid})})`);
-        else check(v.blocks === "Presets,Brightness,Gradient,Single colour" && !v.search, `${at}: Colour = Presets, Brightness, Gradient, Single colour (${v.blocks})`);
+        if (anim) check(v.blocks === "Brightness,Animation" && v.search && v.speed && v.grid && v.grid.scroll && v.grid.ov === "auto" && v.grid.h >= 150,
+          `${at}: Animation = Brightness, then the effects (no Presets); the grid >= 150px (3 rows) scrolls inside itself (${j({b: v.blocks, g: v.grid})})`);
+        else check(v.blocks === "Brightness,Presets,Gradient,Single colour" && !v.search, `${at}: Colour = Brightness, then Presets, Gradient, Single colour (${v.blocks})`);
+        if (tb === "colour") check(v.stops.length === 3 && v.stops.every((x, i) => x[0] === `Colour ${i + 1}` && x[1] === String(i + 1) && x[2] && x[3]) && v.one === "false" && !v.folded,
+          `${at}: the stop keys = a swatch + "1" / "2" / "3" (aria-label "Colour N"), nothing truncated (${j(v.stops)})`);
+        if (tb === "one") check(v.one === "true" && v.folded && !v.stops.length, `${at}: Single colour open folds the gradient into one closed row (${j({one: v.one, f: v.folded})})`);
       }
     }
     if (w === 360) {
@@ -115,8 +126,18 @@ module.exports = async (page, check) => {
       await p.evaluate(async () => { const hs = window.__hass, s = hs.states["light.wl_strip"]; window.__lf.card.hass = {...hs, states: {...hs.states, "light.wl_strip": {...s, attributes: {...s.attributes, brightness: 140}}}};
         await new Promise(r => setTimeout(r, 300)); });
       let v = await view(p);
-      check(v.tabs.length === 2 && v.tabs[1][1] === "true" && v.blocks === "Presets,Brightness,Animation", `light fit 360x720: Animation stays after a state update (${j({t: v.tabs, b: v.blocks})})`);
+      check(v.tabs.length === 2 && v.tabs[1][1] === "true" && v.blocks === "Brightness,Animation", `light fit 360x720: Animation stays after a state update (${j({t: v.tabs, b: v.blocks})})`);
       await p.evaluate(() => { window.__lf.card.hass = window.__hass; });
+      // Single colour and the gradient: one open at a time
+      await open(p, W, {});
+      await p.evaluate(async () => { window.__lf.sr.querySelector('[data-key="wl:stop0"]').click(); await new Promise(r => setTimeout(r, 200));
+        window.__lf.sr.querySelector('[data-key="wl:one"]').click(); await new Promise(r => setTimeout(r, 200)); });
+      v = await view(p);
+      const pick = await p.evaluate(() => !!window.__lf.sr.querySelector(".c-wpk"));
+      check(v.one === "true" && v.folded && !pick, `light fit 360x720: opening Single colour folds the gradient (its open stop picker too) (${j({one: v.one, f: v.folded, pick})})`);
+      await p.evaluate(async () => { window.__lf.sr.querySelector('[data-key="wl:grad"]').click(); await new Promise(r => setTimeout(r, 200)); });
+      v = await view(p);
+      check(v.one === "false" && !v.folded && v.stops.length === 3 && v.bodyScroll <= v.bodyClient + 1, `light fit 360x720: the Gradient row brings the gradient back and closes Single colour (${j({one: v.one, f: v.folded, s: v.stops.length})})`);
       await open(p, W, {});
       v = await view(p);
       check(v.tabs.length === 2 && v.tabs[0][1] === "true" && /Gradient/.test(v.blocks), `light fit 360x720: the pop-up opens on Colour again (${j({t: v.tabs, b: v.blocks})})`);
