@@ -91,7 +91,10 @@ const JE_LABELS = {
   conditions: "Show while (all hold)", condition: "Condition", state_not: "State is not", action_name: "Key name",
 };
 /* Per card labels where a shared key means something else (jam-house `alerts` = alert chips). */
-const JE_TAG_LABELS = {};
+const JE_TAG_LABELS = {
+  "jam-jamfin": {entity: "Jamfin player", kicker: "Pop-up eyebrow", tv_entity: "The TV", launch_select: "TV app launcher", launch_option: "Launcher option",
+    launch_wait: "Wait after launch (ms)", config_entry_id: "Jamfin entry"},
+};
 const JE_HELP = {
   inside_more: "The inside half opens indoor climate (rooms, 24 h graphs); off = the sensor's details. Options in YAML.",
   outside_more: "The outside half opens the five-day forecast; off = the weather's details. Options in YAML.",
@@ -248,6 +251,14 @@ const JAM_EDITORS = {
       for (const [k, x] of [["fan_entity", `fan.${o}`], ["continuous_entity", `switch.${o}_continuous`], ["tank_entity", `binary_sensor.${o}_tank`], ["problem_entity", `binary_sensor.${o}_problem`]])
         if (has(x)) out[k] = x;
       return out; },
+  },
+  "jam-jamfin": {
+    schema: [jeEnt("entity", "media_player", {required: true}), jeText("name"), jeText("kicker"),
+      jeGrid(jeEnt("tv_entity", "media_player"), jeEnt("launch_select", "select")), jeGrid(jeText("launch_option"), jeNum("launch_wait", {min: 0, max: 30000}, {default: 3000})),
+      jeSel("size", ["normal", "kiosk"], {default: "normal"}), jeMore("Advanced", [jeText("config_entry_id")])],
+    // the starter: Jamfin's player (platform jamfin in the entity registry), else the first media_player
+    stub: (h, e) => { const ents = (h && h.entities) || {}, jf = Object.keys(ents).find(x => x.startsWith("media_player.") && ents[x].platform === "jamfin");
+      return {entity: jf || jePick(h, e, jeDom("media_player"), "media_player.jamfin")}; },
   },
   "jam-weather": {
     schema: [jeEnt("entity", "weather", {required: true}),

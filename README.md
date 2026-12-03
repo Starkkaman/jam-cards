@@ -996,6 +996,38 @@ players:
 | `players` | `{entity, name, power, app_entity, icon}`: `power` = a switch shown as POWER + a small switch (the card shows while it is on), `app_entity` = a sensor with the app's name, `icon`: tv / speaker / screen / plug |
 | `empty` | Text when nothing plays (default "Nothing playing") |
 
+### jam-jamfin
+Jamfin (the household's own Jellyfin client on the TV, through the jamfin-ha integration) in the Hi-Fi look. The card:
+playing / paused = poster, JAMFIN · PLAYING · FILM (TRAILER for previews), title, chapter, progress (it moves each
+second), play / pause in the film's colour and Audio / Subs / Chapter keys; movie night = a gold band, the phase, the
+headline and the players; nothing on = Browse, Movie night and Continue watching (when Jamfin's browse has that folder).
+The pop-up has three tabs: Now playing (backdrop, the timecode and the time left, a scrubber with chapter ticks, Skip
+while a segment can be skipped, chapter / −10 / play / +30 / chapter keys, the pickers, Stop and go to Jamfin home),
+Browse (search, folders, a film's page: Resume / Play from the start / Play on TV) and Movie night (the setup form, then
+lobby, reveal, matchups with the countdown, bracket and champion, with the host keys and a trailer per side). The
+player's siblings (sensors, selects, buttons, images of the same device) are found by themselves.
+When Jamfin is not on the TV's screen, an action turns the TV on if needed, opens Jamfin with the TV's app launcher
+(Opening Jamfin on the TV…), waits and tries once more. The movie night join link only ever shows as "Join on this phone".
+```yaml
+type: custom:jam-jamfin
+entity: media_player.phoster_3
+tv_entity: media_player.living_room_phoster_android_tv
+launch_select: select.hisense_tv_launch_app
+launch_option: Jamfin TV
+```
+| Option | Description |
+|---|---|
+| `entity` | Jamfin's media player (required) |
+| `name` | Name (default Jamfin) |
+| `kicker` | The pop-up's eyebrow (default "Jamfin · <area> TV") |
+| `tv_entity` | The TV's media player, turned on before Jamfin is opened (default `media_player.living_room_phoster_android_tv`) |
+| `launch_select` / `launch_option` | The TV's app launcher select and the option that opens Jamfin (default `select.hisense_tv_launch_app` / `Jamfin TV`) |
+| `launch_wait` | Milliseconds to wait after opening Jamfin before the retry (default 3000) |
+| `config_entry_id` | The Jamfin config entry the `jamfin.*` actions need (default: the player's device's entry) |
+| `themes` | Movie night theme presets (default Anything, Comfort films, Christmas, Animated, Cult classics) |
+| `<key>_entity` | Override a sibling: `playback`, `media_kind`, `chapter`, `segment`, `profile`, `film_colour`, `movie_night`, `audio`, `subtitles`, `chapter_select`, `next_chapter`, `previous_chapter`, `skip_segment`, `go_home`, `start_movie_night`, `poster`, `backdrop`, `logo`, `thumbnail`, `moments` |
+| `size` | `kiosk`: for now the phone layout, centred |
+
 ## Design rules
 Hi-Fi (calm instruments): flat panels with a 1px hairline and soft corners (16px cards, 12px keys, 22px sheets, 999px
 pills), no gradients, no shadows, no glow; Jost 500 words in mixed case, Jost 300 for big numerals, IBM Plex Mono 500 for

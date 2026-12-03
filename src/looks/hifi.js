@@ -335,6 +335,9 @@
      Cards
      ===================================================================================================================== */
   const R = {};
+  /* jam-jamfin (1.8.0): drawn in src/looks/hifi-jamfin.js with these parts. */
+  const JF = hifiJamfin({ce, key, lab, popup, fillPop, fader, jamState});
+  R["jam-jamfin"] = JF.render;
 
   /* ---------- jam-light: name row, then the rocker (or the small switch) beside a vertical fader ---------- */
   function lampKind(c, name, group) {
@@ -3931,7 +3934,7 @@ button.chip::before{border:1px solid var(--cln);border-radius:999px}
       {family: "IBM Plex Mono", weight: "500", file: "IBMPlexMono-Medium-Latin1.woff2"},
       {family: "IBM Plex Mono", weight: "600", file: "IBMPlexMono-SemiBold-Latin1.woff2"},
       {family: "Jost", weight: "300", file: "jost-var-latin.woff2"}],
-    css: CALM_CSS + SKIN_CSS,
+    css: CALM_CSS + SKIN_CSS + JF.css,
     motifs: {render: calmRender, flash: () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 1 1"); s.setAttribute("aria-hidden", "true"); return s; },
       empty: dotGrille, idleArt: dotGrille, wxGlyph, gauge, powerGlyph, screensaver: () => [], plugPop},
   });
