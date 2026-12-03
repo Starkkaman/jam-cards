@@ -7,7 +7,11 @@
 // (data: SVG, no network). preview/checks/99-hifi-jamfin.js mounts its own cards.
 //   window.__jamfin = {variants: {playing, paused, trailer, idle, setup, lobby, reveal, match, countdown, tie, bracket, champion},
 //     apply(hass, name) -> a new hass with that variant's states, token (the join_url's secret, for the leak check)};
-//   the base states are "playing" (Arrival, chapter 5 of 12, segment intermission with a skip action);
+//   the base states are "playing" (Arrival, chapter 5 of 12, segment intermission with a skip action) as jamfin-ha 0.4.0 reports
+//   them: the chapter select's chapters [{start, name}], the movie night sensor's themes [{id, name, group}], matchup / champion
+//   posters (/api/jamfin/<entry>/art/poster/<id>?token=…; match = none, tie = a private side's null), jamfin.browse
+//   (call_service with return_response, path continue: items with position / runtime / poster); legacy / setup_old / idle_old
+//   = the same without them (pre-0.4.0: no chapters list, no themes, no browse service: the Continue folder of browse_media);
 //   hass.callWS answers media_player/browse_media (root: Continue watching, Films, Series; their items) and
 //   media_player/search_media (films whose title matches), and records each message in window.__ws.
 {
@@ -34,6 +38,9 @@ const BROWSE = {
     {title: "Sleepytime", media_class: "episode", media_content_type: "episode", media_content_id: "item:" + hex(40), can_play: true, can_expand: false, thumbnail: block("#4f86b0")}]},
 };
 const ISO = s => new Date(Date.now() + s * 1000).toISOString();
+const ART = id => `/api/jamfin/${ENTRY}/art/poster/${id}?token=run1a7`; // 0.4.0 art URLs (HA-relative, a per-run token); checks route /api/jamfin/**
+const THEMES = [{id: "comfort", name: "Comfort films", group: "Mood"}, {id: "feelgood", name: "Feel-good", group: "Mood"}, {id: "xmas", name: "Christmas", group: "Season"},
+  {id: "halloween", name: "Halloween", group: "Season"}, {id: "animated", name: "Animated", group: "Style"}, {id: "cult", name: "Cult classics", group: "Style"}];
 const CHAPTERS = ["Opening", "The Shells", "Abbott and Costello", "Non-zero Sum", "The Heptapods", "Time", "Hannah", "Weapon", "The Call", "Twelve", "Sapir–Whorf", "Louise"];
 const FEAT = 1 | 2 | 16 | 32 | 512 | 4096 | 16384 | 131072 | 4194304;
 const mpPlaying = (state, extra) => st(MP, state, {friendly_name: "Phoster", media_title: "Arrival", media_content_id: hex(1), media_content_type: "movie", kind: "film",
@@ -45,25 +52,31 @@ const PLAYERS = (picked) => [{name: "Isaac", emoji: "", colour: "#e0773a", picke
 const MN = (phase, a) => st("sensor.phoster_movie_night", phase, {friendly_name: "Phoster Movie night", theme: "Comfort films", picks_per_player: 3, auto_advance: true, host: "Isaac",
   join_url: `https://jamfin.example/join/${TOKEN}`, players: PLAYERS([3, 3, 3, 3]), round: 1, round_name: "Quarter-finals", match: 2, matches_in_round: 4, ...(a || {})});
 const PAIR = {a: {id: hex(2), title: "Paddington 2", year: 2017}, b: {id: hex(3), title: "The Iron Giant", year: 1999}};
+const PAIRP = {a: {...PAIR.a, poster: ART(hex(2))}, b: {...PAIR.b, poster: ART(hex(3))}}; // 0.4.0 posters (match = the fallback: none)
 const idleMp = st(MP, "idle", {friendly_name: "Phoster", source: "Jamfin TV", supported_features: FEAT});
 const none = id => st(id, "none", {});
 const offSeg = [st("sensor.phoster_segment", "none", {}), st("sensor.phoster_chapter", "none", {})];
+const CH_STARTS = [0, 410, 905, 1520, 2280, 2890, 3420, 4010, 4620, 5240, 5880, 6420];
 const CD = {reveal: 9, countdown: 7, tie: 5, bracket: 8}; // countdown_ends_at: seconds after apply()
 const VARIANTS = {
   playing: [],
+  // before 0.4.0: no chapters list (ticks = the starts seen so far), no themes, no posters, no jamfin.browse (see apply)
+  legacy: [st("select.phoster_chapter", "The Heptapods", {options: CHAPTERS})],
   paused: [mpPlaying("paused", {media_position: 2702, media_position_updated_at: ISO(-60)}), st("sensor.phoster_playback", "paused", {app_state: "playing", title: "Arrival", kind: "film"}),
     st("sensor.phoster_segment", "none", {})],
   trailer: [idleMp, st("sensor.phoster_playback", "preview", {app_state: "browsing", preview_state: "playing", preview_kind: "trailer", preview_title: "Dune: Part Two"}),
     st("sensor.phoster_media_kind", "trailer", {}), ...offSeg],
   idle: [idleMp, st("sensor.phoster_playback", "idle", {app_state: "home"}), st("sensor.phoster_media_kind", "none", {}), ...offSeg],
   setup: [idleMp, ...offSeg],
+  setup_old: [idleMp, ...offSeg, st("sensor.phoster_movie_night", "idle", {players: [], join_url: null})],
+  idle_old: [idleMp, st("sensor.phoster_playback", "idle", {app_state: "home"}), st("sensor.phoster_media_kind", "none", {}), ...offSeg],
   lobby: [idleMp, ...offSeg, MN("lobby", {players: PLAYERS([3, 2, 3, 0])})],
   reveal: [idleMp, ...offSeg, MN("reveal", {auto_advance: false, countdown_kind: "reveal", countdown_ends_at: ISO(9)})],
   match: [idleMp, ...offSeg, MN("match", {matchup: {...PAIR, voted: ["Isaac", "Theo"]}})],
-  countdown: [idleMp, ...offSeg, MN("countdown", {countdown_kind: "result", countdown_ends_at: ISO(7), matchup: {...PAIR, voted: ["Isaac", "Mara", "Theo", "Juno"], winner: "a", votes_a: 3, votes_b: 1, coin_flip: false}})],
-  tie: [idleMp, ...offSeg, MN("tie", {countdown_kind: "coin", countdown_ends_at: ISO(5), matchup: {...PAIR, voted: ["Isaac", "Mara", "Theo", "Juno"], votes_a: 2, votes_b: 2}})],
+  countdown: [idleMp, ...offSeg, MN("countdown", {countdown_kind: "result", countdown_ends_at: ISO(7), matchup: {...PAIRP, voted: ["Isaac", "Mara", "Theo", "Juno"], winner: "a", votes_a: 3, votes_b: 1, coin_flip: false}})],
+  tie: [idleMp, ...offSeg, MN("tie", {countdown_kind: "coin", countdown_ends_at: ISO(5), matchup: {a: {...PAIRP.a, poster: null}, b: PAIRP.b, voted: ["Isaac", "Mara", "Theo", "Juno"], votes_a: 2, votes_b: 2}})],
   bracket: [idleMp, ...offSeg, MN("bracket", {round: 2, round_name: "Semi-finals", countdown_kind: "next", countdown_ends_at: ISO(8), matchup: {...PAIR, winner: "a", votes_a: 3, votes_b: 1}})],
-  champion: [idleMp, ...offSeg, MN("champion", {round: 3, round_name: "Final", champion: {id: hex(2), title: "Paddington 2", year: 2017}, matchup: {a: {id: hex(2), title: "Paddington 2", year: 2017}, b: {id: hex(9), title: "Heat", year: 1995}, winner: "a", votes_a: 3, votes_b: 1, coin_flip: false}})],
+  champion: [idleMp, ...offSeg, MN("champion", {round: 3, round_name: "Final", champion: {id: hex(2), title: "Paddington 2", year: 2017, poster: ART(hex(2))}, matchup: {a: {id: hex(2), title: "Paddington 2", year: 2017}, b: {id: hex(9), title: "Heat", year: 1995}, winner: "a", votes_a: 3, votes_b: 1, coin_flip: false}})],
 };
 jamPreview.add({states: [
   mpPlaying("playing"),
@@ -75,10 +88,10 @@ jamPreview.add({states: [
   st("sensor.phoster_segment", "intermission", {start: 2520, end: 2700, action: "skip"}),
   st("sensor.phoster_profile", "Family", {}),
   st("sensor.phoster_film_colour", "#6f8a91", {accent: "#c9a46a", palette: ["#6f8a91", "#2c3438", "#c9a46a"], source: "backdrop"}),
-  st("sensor.phoster_movie_night", "idle", {players: [], join_url: null}),
+  st("sensor.phoster_movie_night", "idle", {players: [], join_url: null, themes: THEMES}),
   st("select.phoster_audio_track", "English · Dolby Atmos 7.1", {options: ["English · Dolby Atmos 7.1", "English · Stereo", "Director’s commentary"]}),
   st("select.phoster_subtitles", "Off", {options: ["Off", "English", "English SDH", "Français"]}),
-  st("select.phoster_chapter", "The Heptapods", {options: CHAPTERS}),
+  st("select.phoster_chapter", "The Heptapods", {options: CHAPTERS, chapters: CHAPTERS.map((name, i) => ({start: CH_STARTS[i], name}))}),
   ...["next_chapter", "previous_chapter", "skip_segment", "go_home", "start_movie_night"].map(k => st("button.phoster_" + k, "unknown", {})),
   st("image.phoster_poster", "2026-12-03T19:00:00+00:00", {entity_picture: block("#5d7178")}),
   st("image.phoster_backdrop", "2026-12-03T19:00:00+00:00", {entity_picture: block("#40535a", 640, 360)}),
@@ -94,7 +107,7 @@ reg("image.phoster_poster", "poster"); reg("image.phoster_backdrop", "backdrop")
 reg("event.phoster_jamfin_moments", "moments");
 ENT[TV] = {entity_id: TV, device_id: "dev_lr_tv", platform: "androidtv_remote", area_id: "living_room"};
 ENT["select.hisense_tv_launch_app"] = {entity_id: "select.hisense_tv_launch_app", device_id: "dev_lr_tv", platform: "template"};
-const SERVICES = {jamfin: {play_item: {}, seek: {}, start_movie_night: {}, movienight_control: {}, movienight_trailer: {}}, select: {select_option: {}},
+const SERVICES = {jamfin: {play_item: {}, seek: {}, start_movie_night: {}, movienight_control: {}, movienight_trailer: {}, browse: {}}, select: {select_option: {}},
   button: {press: {}}, media_player: {media_play_pause: {}, media_seek: {}, media_stop: {}, turn_on: {}, play_media: {}}};
 const ws = msg => {
   (window.__ws = window.__ws || []).push(msg);
@@ -105,6 +118,12 @@ const ws = msg => {
   if (msg.type === "media_player/search_media") {
     const q = String(msg.search_query || "").toLowerCase();
     return Promise.resolve({version: 1, result: ITEMS.filter(x => x.title.toLowerCase().includes(q))});
+  }
+  if (msg.type === "call_service" && msg.domain === "jamfin" && msg.service === "browse" && msg.return_response) {
+    const d = msg.service_data || {};
+    if (d.path !== "continue") return Promise.resolve({context: {}, response: {items: []}});
+    const it = (i, pos, run) => ({id: hex(i + 1), title: FILMS[i][0], year: FILMS[i][1], kind: "film", position: pos, runtime: run, played: false, poster: ART(hex(i + 1)), thumb: null, backdrop: null});
+    return Promise.resolve({context: {}, response: {items: [it(5, 3140, 5820), it(1, 2210, 6180), it(8, 7020, 10260)]}});
   }
   return Promise.reject(new Error("Unknown command"));
 };
@@ -118,7 +137,9 @@ window.__jamfin = {
     const mn = states["sensor.phoster_movie_night"];
     if (mn && mn.attributes.countdown_ends_at) states["sensor.phoster_movie_night"] = {...mn, attributes: {...mn.attributes, countdown_ends_at: ISO(CD[name] || 8)}};
     if (states[MP].attributes.media_position_updated_at) states[MP] = {...states[MP], attributes: {...states[MP].attributes, media_position_updated_at: ISO(-4)}};
-    return Object.assign(Object.create(Object.getPrototypeOf(h)), h, {states});
+    const out = Object.assign(Object.create(Object.getPrototypeOf(h)), h, {states});
+    if (name === "legacy" || name === "idle_old") { const sv = {...h.services, jamfin: {...h.services.jamfin}}; delete sv.jamfin.browse; out.services = sv; } // jamfin-ha < 0.4.0
+    return out;
   },
 };
 const install = h => {
@@ -132,7 +153,7 @@ const install = h => {
   for (const d in SERVICES) sv[d] = {...(sv[d] || {}), ...SERVICES[d]};
   h.services = sv;
   const prevWS = h.callWS;
-  h.callWS = msg => (msg && /^media_player\/(browse|search)_media$/.test(msg.type) && msg.entity_id === MP ? ws(msg) : prevWS ? prevWS.call(h, msg) : Promise.reject(new Error("Unknown command")));
+  h.callWS = msg => (msg && ((/^media_player\/(browse|search)_media$/.test(msg.type) && msg.entity_id === MP) || (msg.type === "call_service" && msg.domain === "jamfin")) ? ws(msg) : prevWS ? prevWS.call(h, msg) : Promise.reject(new Error("Unknown command")));
   const base = {};
   for (const id of Object.keys(h.states || {})) if (/phoster|hisense_tv_launch_app/.test(id)) base[id] = h.states[id];
   window.__jamfin.base = base;

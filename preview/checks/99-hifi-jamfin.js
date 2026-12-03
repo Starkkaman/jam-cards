@@ -18,8 +18,8 @@ module.exports = async (page, check) => {
   const MP = "media_player.phoster_3", j = x => JSON.stringify(x);
   const errs = [];
   const VIEWS = [[360, 720], [390, 844], [411, 840]];
-  const CARD_VARIANTS = ["playing", "paused", "trailer", "idle", "lobby", "reveal", "match", "countdown", "tie", "bracket", "champion"];
-  const POP_CASES = [["playing", "now"], ["paused", "now"], ["trailer", "now"], ["idle", "now"], ["playing", "browse"], ["setup", "mn"], ["lobby", "mn"], ["reveal", "mn"],
+  const CARD_VARIANTS = ["playing", "legacy", "idle_old", "paused", "trailer", "idle", "lobby", "reveal", "match", "countdown", "tie", "bracket", "champion"];
+  const POP_CASES = [["playing", "now"], ["paused", "now"], ["trailer", "now"], ["idle", "now"], ["playing", "browse"], ["setup", "mn"], ["setup_old", "mn"], ["legacy", "now"], ["lobby", "mn"], ["reveal", "mn"],
     ["match", "mn"], ["countdown", "mn"], ["tie", "mn"], ["bracket", "mn"], ["champion", "mn"]];
   const setup = async p => {
     await p.evaluate(() => {
@@ -100,6 +100,7 @@ module.exports = async (page, check) => {
     const p = await browser.newPage({viewport: {width: w, height: h}});
     p.on("pageerror", e => errs.push(`${w}: ${e.message}`));
     p.on("console", m => { if (m.type() === "error") errs.push(`${w} console: ${m.text()}`); });
+    await p.route("**/api/jamfin/**", r => r.fulfill({contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="100%" height="100%" fill="#7d5a3c"/><rect x="12%" y="62%" width="76%" height="6%" fill="#fff" opacity=".35"/></svg>'}));
     await p.goto(page.url()); await p.waitForFunction(() => window.__ready); await p.waitForTimeout(400);
     await setup(p);
     return p;
@@ -165,7 +166,7 @@ module.exports = async (page, check) => {
   for (const [k, ent, opt] of [["audio", "select.phoster_audio_track", "English · Stereo"], ["subs", "select.phoster_subtitles", "English SDH"], ["chap", "select.phoster_chapter", "Time"]]) {
     await p.evaluate(cw => window.__jfMount("playing", {}, cw), CW);
     await click("card", "jf:" + k, 400);
-    const picked = await p.evaluate(async o => { const pop = window.__jfPop(); const b = pop && [...pop.querySelectorAll(".jfopt")].find(x => x.textContent === o); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 200)); return true; }, opt);
+    const picked = await p.evaluate(async o => { const pop = window.__jfPop(); const b = pop && [...pop.querySelectorAll(".jfopt")].find(x => x.querySelector(".jfon").textContent === o); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 200)); return true; }, opt);
     const cs = await calls();
     check(picked && has(cs, "select", "select_option", {entity_id: ent, option: opt}), `jamfin picker ${k}: select.select_option ${ent} ${opt} (${j(cs)})`);
   }
@@ -197,9 +198,20 @@ module.exports = async (page, check) => {
     check(sk && sk.data.config_entry_id === ENTRY && Math.abs(sk.data.position - (before + sign * (sign < 0 ? 10 : 30))) <= 2, `jamfin now playing ${k}: jamfin.seek ${sign < 0 ? "-10" : "+30"} s (${before} -> ${j(cs)})`);
   }
   const skipTxt = await p.evaluate(() => (window.__jfPop().querySelector('[data-key="jf:skip"]') || {}).textContent);
+  const ticks = await p.evaluate(() => window.__jfPop().querySelectorAll('[data-key="jf:seek"] .jftk').length);
+  check(ticks === 11, `jamfin scrubber: a tick per chapter from the chapters list (${ticks} of 11 after 0:00)`);
   check(skipTxt === "Skip intermission", `jamfin now playing: Skip <segment> while the segment has an action (${skipTxt})`);
   await reset(); await click("pop", "jf:stop", 250);
   { const cs = await calls(); check(has(cs, "media_player", "media_stop", {entity_id: MP}) && has(cs, "button", "press", {entity_id: "button.phoster_go_home"}), `jamfin stop: media_stop + go_home (${j(cs)})`); }
+  // chapter picker: names + start times (chapters list); before 0.4.0: one tick (the current chapter's start seen so far)
+  await p.evaluate(cw => window.__jfMount("playing", {}, cw), CW);
+  await click("card", "jf:chap", 400);
+  const opts = await p.evaluate(() => [...window.__jfPop().querySelectorAll(".jfopt")].map(x => x.textContent));
+  check(opts.length === 12 && opts[4] === "The Heptapods38:00" && opts[0] === "Opening0:00", `jamfin chapter picker: names with their start times (${opts.slice(0, 5)})`);
+  await p.evaluate(cw => window.__jfMount("legacy", {}, cw), CW);
+  await p.evaluate(() => window.__jfOpen("now"));
+  const t0 = await p.evaluate(() => window.__jfPop().querySelectorAll('[data-key="jf:seek"] .jftk').length);
+  check(t0 === 1, `jamfin scrubber (no chapters list): the starts seen so far (${t0})`);
   // paused / trailer titles
   for (const [v, t, kk] of [["paused", "Paused", "JAMFIN · PAUSED · FILM"], ["trailer", "Trailer", "JAMFIN · PLAYING · TRAILER"]]) {
     await p.evaluate(([v, cw]) => window.__jfMount(v, {}, cw), [v, CW]);
@@ -229,33 +241,54 @@ module.exports = async (page, check) => {
   await shotPop(p, "pop-detail");
   await reset(); await click("pop", "jf:playtv");
   { const cs = await calls(); check(has(cs, "jamfin", "play_item", {...E, jellyfin_item_id: "01".repeat(16)}) && !cs.some(c => "start_position" in (c.data || {})), `jamfin detail: Play on TV = jamfin.play_item (${j(cs)})`); }
-  // Continue watching from the idle card -> Resume / Play from the start
+  // Continue watching (0.4.0: jamfin.browse path continue, a response) -> Resume (from_start false) / Play from the start (true)
+  await p.evaluate(() => { window.__ws = []; });
   await p.evaluate(cw => window.__jfMount("idle", {}, cw), CW);
   await p.waitForTimeout(300);
-  const cont = await p.evaluate(() => [...window.__jf.card.shadowRoot.querySelectorAll(".jfct")].map(x => x.textContent));
-  check(cont.length === 3 && /Moon/.test(cont[0]), `jamfin idle: Continue watching from the browse folder (${cont})`);
+  const cont = await p.evaluate(() => [...window.__jf.card.shadowRoot.querySelectorAll(".jfct")].map(x => ({t: x.textContent, src: (x.querySelector("img") || {getAttribute: () => null}).getAttribute("src"), bar: !!x.querySelector(".jfcpr")})));
+  const svc = await p.evaluate(() => window.__ws.filter(m => m.type === "call_service"));
+  check(cont.length === 3 && /Moon/.test(cont[0].t) && cont.every(c => /^\/api\/jamfin\/.+\/art\/poster\/.+\?token=/.test(c.src || "") && c.bar) && svc.length === 1 && svc[0].domain === "jamfin" && svc[0].service === "browse" &&
+    svc[0].return_response === true && svc[0].service_data.path === "continue", `jamfin idle: Continue watching from jamfin.browse (posters from the answer, progress) (${j(cont)} ${j(svc)})`);
+  await shotCard(p, "card-idle-continue");
   const idleKeys = await p.evaluate(() => ["jf:browse", "jf:mnset"].map(k => !!window.__jf.card.shadowRoot.querySelector(`[data-key="${k}"]`)));
   check(idleKeys.every(Boolean), `jamfin idle: Browse + Movie night keys (${idleKeys})`);
   await p.evaluate(async () => { window.__jf.card.shadowRoot.querySelector(".jfct").click(); await new Promise(r => setTimeout(r, 400)); });
+  const left = await p.evaluate(() => (window.__jfPop().querySelector(".jfdtx .jfcl") || {}).textContent);
+  check(/min left/.test(left || ""), `jamfin resume detail: time left from the answer (${left})`);
   await reset(); await click("pop", "jf:resume");
-  { const cs = await calls(); check(has(cs, "jamfin", "play_item", {...E, jellyfin_item_id: "06".repeat(16)}) && !cs.some(c => "start_position" in (c.data || {})), `jamfin resume: play_item, no start_position (${j(cs)})`); }
+  { const cs = await calls(); check(has(cs, "jamfin", "play_item", {...E, jellyfin_item_id: "06".repeat(16), from_start: false}) && !cs.some(c => "start_position" in (c.data || {})), `jamfin resume: play_item from_start false (${j(cs)})`); }
   await reset(); await click("pop", "jf:start");
-  { const cs = await calls(); check(has(cs, "jamfin", "play_item", {...E, jellyfin_item_id: "06".repeat(16), start_position: 0}), `jamfin play from the start: start_position 0 (${j(cs)})`); }
-  // no continue folder: the row hides
-  await p.evaluate(cw => window.__jfMount("idle", {}, cw), CW);
-  // Movie night setup -> start_movie_night
+  { const cs = await calls(); check(has(cs, "jamfin", "play_item", {...E, jellyfin_item_id: "06".repeat(16), from_start: true}), `jamfin play from the start: from_start true (${j(cs)})`); }
+  // before 0.4.0: the browse folder, start_position
+  await p.evaluate(cw => window.__jfMount("idle_old", {}, cw), CW);
+  await p.waitForTimeout(300);
+  const cont0 = await p.evaluate(() => [...window.__jf.card.shadowRoot.querySelectorAll(".jfct")].map(x => x.textContent));
+  check(cont0.length === 3 && /Moon/.test(cont0[0]), `jamfin idle (no jamfin.browse): Continue watching from the browse folder (${cont0})`);
+  await p.evaluate(async () => { window.__jf.card.shadowRoot.querySelector(".jfct").click(); await new Promise(r => setTimeout(r, 400)); });
+  await reset(); await click("pop", "jf:resume");
+  { const cs = await calls(); check(has(cs, "jamfin", "play_item", {...E, jellyfin_item_id: "06".repeat(16)}) && !cs.some(c => "start_position" in c.data || "from_start" in c.data), `jamfin resume (old): play_item, no start (${j(cs)})`); }
+  await reset(); await click("pop", "jf:start");
+  { const cs = await calls(); check(has(cs, "jamfin", "play_item", {...E, jellyfin_item_id: "06".repeat(16), start_position: 0}) && !cs.some(c => "from_start" in c.data), `jamfin play from the start (old): start_position 0 (${j(cs)})`); }
+  // Movie night setup (0.4.0 themes, grouped) -> start_movie_night with the theme id
   await p.evaluate(cw => window.__jfMount("setup", {}, cw), CW);
   await click("card", "jf:mnset", 400);
   await shotPop(p, "mn-setup");
-  await click("pop", "jf:th:Christmas"); await click("pop", "jf:more"); await click("pop", "jf:rating"); await click("pop", "jf:rating");
+  const groups = await p.evaluate(() => [...window.__jfPop().querySelectorAll(".jfths .jfthg")].map(x => x.textContent));
+  const freeText = await p.evaluate(() => !!window.__jfPop().querySelector("input.jfthi"));
+  check(j(groups) === j(["Theme", "Mood", "Season", "Style"]) && !freeText, `jamfin setup: the integration's themes by group, no free text (${groups}, ${freeText})`);
+  await click("pop", "jf:th:xmas"); await click("pop", "jf:more"); await click("pop", "jf:rating"); await click("pop", "jf:rating");
   await click("pop", "jf:length"); await click("pop", "jf:unw");
   await reset(); await click("pop", "jf:mn:start");
-  { const cs = await calls(); check(has(cs, "jamfin", "start_movie_night", {...E, theme: "Christmas", picks_per_player: 3, max_rating: "PG", max_minutes: 120, unwatched_only: true}),
-    `jamfin start_movie_night: theme, picks, rating, length, unwatched (${j(cs)})`); }
+  { const cs = await calls(); check(has(cs, "jamfin", "start_movie_night", {...E, theme: "xmas", picks_per_player: 3, max_rating: "PG", max_minutes: 120, unwatched_only: true}),
+    `jamfin start_movie_night: theme id, picks, rating, length, unwatched (${j(cs)})`); }
   await p.evaluate(cw => window.__jfMount("setup", {}, cw), CW);
   await click("card", "jf:mnset", 400); await reset(); await click("pop", "jf:mn:start");
   { const cs = await calls(), c = cs.find(x => x.s === "start_movie_night"); check(c && !("theme" in c.data) && c.data.picks_per_player === 2 && c.data.max_rating === "any" && c.data.max_minutes === 0 && c.data.unwatched_only === false,
     `jamfin start_movie_night defaults: no theme for Anything (${j(cs)})`); }
+  // no themes list (before 0.4.0): free text + presets
+  await p.evaluate(cw => window.__jfMount("setup_old", {}, cw), CW);
+  await click("card", "jf:mnset", 400); await click("pop", "jf:th:Christmas"); await reset(); await click("pop", "jf:mn:start");
+  { const cs = await calls(); check(has(cs, "jamfin", "start_movie_night", {...E, theme: "Christmas"}), `jamfin start_movie_night (no themes list): the free-text theme (${j(cs)})`); }
   // phases: card + pop shots, host keys
   await p.evaluate(cw => window.__jfMount("lobby", {}, cw), CW);
   await shotCard(p, "card-movienight-lobby");
@@ -272,6 +305,14 @@ module.exports = async (page, check) => {
   }
   await p.evaluate(cw => window.__jfMount("countdown", {}, cw), CW); await p.evaluate(() => window.__jfOpen("mn"));
   await shotPop(p, "mn-match-countdown");
+  const posters = () => p.evaluate(() => [...window.__jfPop().querySelectorAll(".jffp, .jfcp2")].map(x => x.getAttribute("src")));
+  const pc = await posters();
+  check(pc.length === 2 && /poster\/(02){16}\?token=run1a7$/.test(pc[0]) && /poster\/(03){16}\?token=/.test(pc[1]), `jamfin matchup: both posters from matchup.a / b.poster (${pc})`);
+  await p.evaluate(async () => { const h0 = window.__jf.h, id = "sensor.phoster_movie_night", s = h0.states[id], m = s.attributes.matchup;
+    const ns = {...s, attributes: {...s.attributes, matchup: {...m, a: {...m.a, poster: m.a.poster.replace("run1a7", "run2b8")}}}};
+    const h = Object.assign(Object.create(Object.getPrototypeOf(h0)), h0, {states: {...h0.states, [id]: ns}}); window.__jf.h = h; window.__jf.card.hass = h; await new Promise(r => setTimeout(r, 200)); });
+  const pc2 = await posters();
+  check(/token=run2b8$/.test(pc2[0] || "") && /token=run1a7$/.test(pc2[1] || ""), `jamfin matchup: a new poster URL in the state draws the new src (${pc2})`);
   const cd1 = await p.evaluate(() => (window.__jfPop().querySelector(".jfbnr") || {}).textContent);
   await p.waitForTimeout(1200);
   const cd2 = await p.evaluate(() => (window.__jfPop().querySelector(".jfbnr") || {}).textContent);
@@ -279,6 +320,14 @@ module.exports = async (page, check) => {
   for (const side of ["a", "b"]) { await reset(); await click("pop", "jf:tr:" + side); const cs = await calls(); check(has(cs, "jamfin", "movienight_trailer", {...E, side}), `jamfin trailer ${side}: movienight_trailer (${j(cs)})`); }
   await p.evaluate(cw => window.__jfMount("champion", {}, cw), CW); await p.evaluate(() => window.__jfOpen("mn"));
   await shotPop(p, "mn-champion");
+  const cp = await posters();
+  check(cp.length === 1 && /poster\/(02){16}\?token=/.test(cp[0]), `jamfin champion: the poster from champion.poster (${cp})`);
+  for (const [v, n] of [["match", 0], ["tie", 1]]) {
+    await p.evaluate(([v, cw]) => window.__jfMount(v, {}, cw), [v, CW]); await p.evaluate(() => window.__jfOpen("mn"));
+    const ps = await posters(), tiles = await p.evaluate(() => window.__jfPop().querySelectorAll(".jffilm").length);
+    check(ps.length === n && tiles === 2, `jamfin ${v}: ${n} poster(s), colour tiles without one (${ps.length}, ${tiles} tiles)`);
+  }
+  await p.evaluate(cw => window.__jfMount("champion", {}, cw), CW); await p.evaluate(() => window.__jfOpen("mn"));
   await reset(); await click("pop", "jf:mn:play");
   { const cs = await calls(); check(has(cs, "jamfin", "play_item", {...E, jellyfin_item_id: "02".repeat(16)}), `jamfin champion: Play it on the TV = play_item with the champion's id (${j(cs)})`); }
 

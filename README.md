@@ -1008,6 +1008,9 @@ lobby, reveal, matchups with the countdown, bracket and champion, with the host 
 player's siblings (sensors, selects, buttons, images of the same device) are found by themselves.
 When Jamfin is not on the TV's screen, an action turns the TV on if needed, opens Jamfin with the TV's app launcher
 (Opening Jamfin on the TV…), waits and tries once more. The movie night join link only ever shows as "Join on this phone".
+With jamfin-ha 0.4.0 the card also shows every chapter on the scrubber, the integration's movie night themes, the films'
+posters in matchups and for the champion, and Continue watching with progress from `jamfin.browse` (Resume / Play from the
+start); with older versions those parts fall back as described above.
 ```yaml
 type: custom:jam-jamfin
 entity: media_player.phoster_3

@@ -141,7 +141,9 @@ function hifiJamfin(P) {
       row.setAttribute("aria-label", "Continue watching");
       for (const it of cont) {
         const t = btn("jfct", () => { card._jfDet = {item: it, resume: true}; openPop(card, "browse"); }, `Resume ${it.title}`);
-        t.append(it.thumbnail ? img(card._url(it.thumbnail), "jfctp") : ce("span", "jfctp jfpo0"), span("jfctt", it.title));
+        t.append(it.thumbnail ? img(card._url(it.thumbnail), "jfctp") : ce("span", "jfctp jfpo0"));
+        if (it.position != null && it.runtime > 0) { const bar = ce("i", "jfcpr"), f = ce("i"); f.style.width = Math.min(100, 100 * it.position / it.runtime).toFixed(1) + "%"; bar.append(f); bar.setAttribute("aria-hidden", "true"); t.append(bar); }
+        t.append(span("jfctt", it.title));
         row.append(t);
       }
       box.append(lab("Continue watching"), row);
@@ -251,7 +253,10 @@ function hifiJamfin(P) {
     const list = ce("div", "jfpls"); list.dataset.scroll = "1";
     for (const o of (s && s.options) || []) {
       const on = o === s.cur, b = btn("jfopt", async b => { card._jfPick = null; fillPop(card); await card.pick(k === "chap" ? "chapter_select" : k === "subs" ? "subtitles" : "audio", o, b); }, null);
-      b.setAttribute("aria-pressed", String(on)); b.append(ce("i", "jfrg"), span("", o)); list.append(b);
+      b.setAttribute("aria-pressed", String(on)); b.append(ce("i", "jfrg"), span("jfon", o));
+      const cl = k === "chap" && j.chapterList.length === s.options.length ? j.chapterList[s.options.indexOf(o)] : null;
+      if (cl) b.append(span("jfmo jfdim", jfFmt(cl.start)));
+      list.append(b);
     }
     body.append(list);
   }
@@ -319,11 +324,11 @@ function hifiJamfin(P) {
     const kind = ({movie: "FILM", episode: "EPISODE", tv_show: "SERIES", season: "SEASON", video: "VIDEO", channel: "CHANNEL"})[it.media_class] || "";
     tx.append(span("jfdti", it.title || ""));
     if (kind) tx.append(span("jfkk", kind));
-    if (d.resume) tx.append(span("jfcl", "From Continue watching"));
+    if (d.resume) tx.append(span("jfcl", it.position != null && it.runtime > 0 ? `${Math.max(1, Math.round((it.runtime - it.position) / 60))} min left · from ${jfFmt(it.position)}` : "From Continue watching"));
     top.append(tx); wrap.append(top);
     if (d.resume) {
-      wrap.append(key("Resume on TV", null, b => card.playItem(it, null, b.currentTarget || null), {cls: "or big wide", key: "jf:resume"}),
-        key("Play from the start", null, b => card.playItem(it, 0, b.currentTarget || null), {cls: "big wide", key: "jf:start"}));
+      wrap.append(key("Resume on TV", null, b => card.playItem(it, "resume", b.currentTarget || null), {cls: "or big wide", key: "jf:resume"}),
+        key("Play from the start", null, b => card.playItem(it, "start", b.currentTarget || null), {cls: "big wide", key: "jf:start"}));
     } else wrap.append(key("Play on TV", null, b => card.playItem(it, null, b.currentTarget || null), {cls: "or big wide", key: "jf:playtv"}));
     wrap.append(span("jfnote", "If the TV is off, it turns on and Jamfin comes to the front first."));
     body.append(wrap);
@@ -368,8 +373,11 @@ function hifiJamfin(P) {
       const pair = ce("div", "jfpair");
       for (const side of ["a", "b"]) {
         const f = m[side] || {}, won = m.winner === side, lost = m.winner && !won, col = ce("div", "jfside");
-        const tile = ce("div", "jffilm" + (won ? " jfwon" : lost ? " jflost" : ""));
-        tile.append(span("jfft", filmT(f) || "—"), span("jfmo jfdim", f.year ? String(f.year) : ""));
+        const tile = ce("div", "jffilm" + (won ? " jfwon" : lost ? " jflost" : "") + (f.poster ? " jfhp" : ""));
+        const ft = span("jfftx"); ft.append(span("jfft", filmT(f) || "—"), span("jfmo jfdim", f.year ? String(f.year) : ""));
+        // 0.4.0 poster: an HA URL with a per-run token, read from the state on every render (null: private profile -> the colour tile)
+        if (f.poster) tile.append(img(card._url(f.poster), "jffp"));
+        tile.append(ft);
         if (won) tile.append(span("jfwin", `WINNER · ${m.votes_a != null ? m.votes_a : "?"}–${m.votes_b != null ? m.votes_b : "?"}${m.coin_flip ? " · COIN" : ""}`));
         col.append(tile, key("Trailer", null, b => card.trailer(side, b.currentTarget || null), {key: "jf:tr:" + side, aria: `Trailer: ${filmT(f)}`}));
         pair.append(col);
@@ -398,9 +406,11 @@ function hifiJamfin(P) {
       const ch = mn.champion || {}, m = mn.matchup || {};
       const p = ce("div", "jfgp jfchamp"); p.append(ce("i", "jfgb"));
       const k = span("jfkk jfkm"); k.append(ce("i", "jfmk"), document.createTextNode("TONIGHT’S CHAMPION"));
-      p.append(k, span("jfct2", filmT(ch) || "The winner"));
+      const cr = ce("div", "jfchr" + (ch.poster ? " jfhp" : "")), ctx = span("jfftx");
+      if (ch.poster) cr.append(img(card._url(ch.poster), "jfcp2"));
+      ctx.append(span("jfct2", filmT(ch) || "The winner")); cr.append(ctx); p.append(k, cr);
       const line = [ch.year ? String(ch.year) : "", m.votes_a != null && m.votes_b != null ? `won the final ${Math.max(m.votes_a, m.votes_b)}–${Math.min(m.votes_a, m.votes_b)}${m.coin_flip ? " on a coin flip" : ""}` : ""].filter(Boolean).join(" · ");
-      if (line) p.append(span("jfcl", line));
+      if (line) ctx.append(span("jfcl", line));
       box.append(p);
       if (ch.id) box.append(key("Play it on the TV", null, b => card.playId(ch.id, b.currentTarget || null), {cls: "jfgold big wide", key: "jf:mn:play"}));
       box.append(key("End without playing", null, b => card.night("end", b.currentTarget || null), {cls: "wide jfstop", key: "jf:mn:end"}));
@@ -412,8 +422,20 @@ function hifiJamfin(P) {
   function setup(card, body) {
     const c = card._config, f = card._jfForm || (card._jfForm = {theme: "Anything", picks: 2, rating: 0, length: 0, unwatched: false});
     const box = ce("div", "jfms");
-    box.append(span("jfnote", "Everyone joins from their phone, secretly picks films, then they face off head to head. The last film standing plays."));
+    const themes = card._jf().themes;
+    if (!themes.length) box.append(span("jfnote", "Everyone joins from their phone, secretly picks films, then they face off head to head. The last film standing plays."));
     const th = ce("div", "jfthb"), tl = ce("label", "jfthl"); tl.append(lab("Theme"));
+    if (themes.length) { // 0.4.0: the integration's themes, grouped; "Anything" = no theme
+      const row = ce("div", "jfths"), mark = () => { for (const b of row.querySelectorAll(".c-k")) b.setAttribute("aria-pressed", String((b.dataset.tid || "") === (f.themeId || ""))); };
+      row.append(lab("Theme", "jfthg"));
+      const any = key("Anything", null, () => { f.themeId = null; mark(); }, {key: "jf:th:", pressed: !f.themeId}); row.append(any);
+      let g = null;
+      for (const t of themes) {
+        if (t.group && t.group !== g) { g = t.group; row.append(lab(t.group, "jfthg")); }
+        const b = key(t.name, null, () => { f.themeId = t.id; mark(); }, {key: "jf:th:" + t.id, pressed: f.themeId === t.id}); b.dataset.tid = t.id; row.append(b);
+      }
+      th.append(row); box.append(th);
+    } else {
     const inp = ce("input", "jfthi"); inp.type = "text"; inp.maxLength = 80; inp.value = f.theme; inp.setAttribute("aria-label", "Theme"); inp.dataset.key = "jf:theme"; inp.autocomplete = "off";
     inp.addEventListener("input", () => { f.theme = inp.value; for (const b of chipRow.children) b.setAttribute("aria-pressed", String(b.textContent === f.theme)); });
     inp.addEventListener("keydown", e => e.stopPropagation());
@@ -421,6 +443,7 @@ function hifiJamfin(P) {
     const chipRow = ce("div", "jfths");
     for (const t of (c.themes || JF_THEMES)) chipRow.append(key(t, null, () => { f.theme = t; inp.value = t; for (const b of chipRow.children) b.setAttribute("aria-pressed", String(b.textContent === t)); }, {key: "jf:th:" + t, pressed: f.theme === t}));
     th.append(chipRow); box.append(th);
+    }
     const pr = ce("div", "jfrow"), pt = span("jfrt"); pt.append(span("jfrn", "Films per player"), span("jfrs", "Each player picks this many"));
     const stp = span("jfstp"), val = span("jfmo jfval", String(f.picks));
     const set = d => { f.picks = Math.max(1, Math.min(5, f.picks + d)); val.textContent = String(f.picks); less.disabled = f.picks <= 1; more.disabled = f.picks >= 5; };
@@ -561,6 +584,18 @@ function hifiJamfin(P) {
 .jfside{display:grid;gap:6px;min-width:0}
 .jffilm{min-height:112px;background:var(--ckey);border:3px solid transparent;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:4px;position:relative}
 .jffilm.jfwon{border-color:var(--jfgold)}
+.jffilm.jfhp{display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:8px;align-content:start}
+.jffilm.jfhp .jfwin{grid-column:1/-1;margin-top:8px}
+.jffp{width:48px;aspect-ratio:2/3;object-fit:cover;display:block;border-radius:6px;background:var(--cgroove)}
+.jffilm.jflost .jffp{opacity:.5}
+.jfftx{display:flex;flex-direction:column;gap:4px;min-width:0}
+.jfchr{display:flex;gap:12px;align-items:center}
+.jfcp2{width:64px;aspect-ratio:2/3;object-fit:cover;display:block;border-radius:8px;flex:none;background:var(--cgroove)}
+.jfcpr{display:block;height:4px;border-radius:2px;background:var(--cgroove);overflow:hidden;margin-top:-2px}
+.jfcpr i{display:block;height:100%;background:var(--cink)}
+.jfon{flex:1;min-width:0}
+.jfths .jfthg{align-self:center;padding:0 2px 0 6px}
+.jfths .jfthg:first-child{padding-left:0}
 .jffilm.jflost .jfft{color:var(--cdim)}
 .jfft{font:500 16px/1.2 var(--body);overflow-wrap:anywhere}
 .jfwin{margin-top:auto;background:var(--jfgold);color:#1a1206;font:500 12px var(--cmono);letter-spacing:.1em;padding:4px 6px;border-radius:6px;text-align:center}

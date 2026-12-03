@@ -21,6 +21,11 @@
    - browse / search over the websocket (media_player/browse_media, media_player/search_media; cached a minute), Continue
      watching = the first browse folder whose title says continue / resume (none: the row is hidden);
    - the 1 s tick (progress, countdowns) only while something moves; released on disconnect.
+   jamfin-ha 0.4.0 (each with the older behaviour when it is missing): the chapter select's chapters [{start, name}] (every
+   scrubber tick, the picker's start times), the movie night sensor's themes [{id, name, group}] (setup sends theme: <id>;
+   none = free text), matchup.a / b.poster and champion.poster (HA URLs with a per-run token: read from the state on each
+   render, never kept; null = the colour tile), jamfin.browse with return_response (path continue: the Continue watching row,
+   artwork from the answer) and play_item from_start (Resume false, Play from the start true; before: start_position 0).
    join_url (movie night's secret token) only ever becomes an <a href> the user taps: never text, an attribute or a log. */
 const JF_TV = "media_player.living_room_phoster_android_tv", JF_LAUNCH = "select.hisense_tv_launch_app", JF_LAUNCH_OPT = "Jamfin TV";
 const JF_THEMES = ["Anything", "Comfort films", "Christmas", "Animated", "Cult classics"];
@@ -145,13 +150,16 @@ class JamJamfin extends JamBase {
     const sel = k => { const s = this._s(k); return s && !UNAVAILABLE.has(s.state) && Array.isArray(s.attributes.options) && s.attributes.options.length ? {id: s.entity_id, options: s.attributes.options, cur: s.state} : null; };
     const mnS = this._s("movie_night"), mnA = (mnS && mnS.attributes) || {};
     const mn = mnS && !UNAVAILABLE.has(mnS.state) && mnS.state !== "idle" ? Object.assign({phase: mnS.state}, mnA) : null;
-    // chapter starts seen so far (only the current chapter's start is exposed): the scrubber's ticks
+    // the scrubber's ticks: 0.4.0 lists every chapter (select chapter's `chapters` [{start, name}]); before, the starts seen so far
+    const chList = chs && Array.isArray(chs.attributes.chapters) ? chs.attributes.chapters.filter(x => x && jfNum(x.start) != null).map(x => ({start: Number(x.start), name: String(x.name || "")})) : [];
     const key = a.media_content_id || a.media_title || "";
     if (!this._jfTicks || this._jfTicks.key !== key) this._jfTicks = {key, starts: new Map()};
     if (chapter && chapter.index != null && chapter.start != null) this._jfTicks.starts.set(chapter.index, chapter.start);
+    // movie night themes (0.4.0: [{id, name, group}] on the sensor, whatever the phase); [] = free text
+    const themes = Array.isArray(mnA.themes) ? mnA.themes.filter(t => t && t.id != null && t.name).map(t => ({id: String(t.id), name: String(t.name), group: t.group ? String(t.group) : ""})) : [];
     return {mp, st, off: !mp || UNAVAILABLE.has(st), tvOn: !!tv && !UNAVAILABLE.has(tv.state) && tv.state !== "off", media, preview, active: media || preview, kind, playing,
       title: media ? a.media_title || "" : preview ? pa.preview_title || "" : "", series: a.media_series_title || "", season: a.media_season, episode: a.media_episode,
-      dur, pos, colour, chapter, chapterStarts: [...this._jfTicks.starts.values()], segment, audio: sel("audio"), subs: sel("subtitles"), chapters: sel("chapter_select"),
+      dur, pos, colour, chapter, chapterStarts: chList.length ? chList.map(x => x.start) : [...this._jfTicks.starts.values()], chapterList: chList, themes, segment, audio: sel("audio"), subs: sel("subtitles"), chapters: sel("chapter_select"),
       mn, features: Number(a.supported_features) || 0, privateProfile: a.private === true || pa.private === true,
       poster: this._pic("poster") || (media && a.entity_picture ? this._url(a.entity_picture) : null), backdrop: this._pic("backdrop"), logo: this._pic("logo")};
   }
@@ -207,17 +215,24 @@ class JamJamfin extends JamBase {
   prevChapter(node) { return this._press("previous_chapter", node, () => this._mp("media_previous_track", null, node)); }
   skipSegment(node) { return this._press("skip_segment", node); }
   async stopHome(node) { await this._mp("media_stop", null, node); return this._press("go_home", node); }
-  /* Browse item -> play: play_item with the Jellyfin id (start_position when given); a channel goes through play_media. */
-  playItem(item, start, node) {
+  /* jamfin-ha 0.4.0 (jamfin.browse with a response, play_item from_start): the service is listed. */
+  _jf04() { const s = this._hass && this._hass.services; return !!(s && s.jamfin && s.jamfin.browse); }
+  /* Browse item -> play: play_item with the Jellyfin id; mode "resume" / "start" (0.4.0: from_start false / true; before:
+     no start_position / start_position 0); a channel goes through play_media. */
+  playItem(item, mode, node) {
     const [kind, id] = jfItem(item && item.media_content_id);
-    if (kind === "item" && this._entryId()) return this._jfAction("play_item", Object.assign({jellyfin_item_id: id}, start != null ? {start_position: start} : {}), node, "Couldn't play it");
+    if (kind === "item" && this._entryId()) {
+      const d = {jellyfin_item_id: id};
+      if (mode && this._jf04()) d.from_start = mode === "start"; else if (mode === "start") d.start_position = 0;
+      return this._jfAction("play_item", d, node, "Couldn't play it");
+    }
     return this._mp("play_media", {media_content_id: item.media_content_id, media_content_type: item.media_content_type || "video"}, node);
   }
   playId(id, node) { return this._jfAction("play_item", {jellyfin_item_id: String(id)}, node, "Couldn't play it"); }
   startNight(f, node) {
     const data = {picks_per_player: f.picks, max_rating: JF_RATINGS[f.rating] || "any", max_minutes: (JF_LENGTHS[f.length] || JF_LENGTHS[0])[0], unwatched_only: !!f.unwatched};
-    const th = String(f.theme || "").trim().slice(0, 80);
-    if (th && !/^anything$/i.test(th)) data.theme = th;
+    if (this._jf().themes.length) { if (f.themeId) data.theme = f.themeId; } // 0.4.0: the theme's id (none = anything)
+    else { const th = String(f.theme || "").trim().slice(0, 80); if (th && !/^anything$/i.test(th)) data.theme = th; }
     if (!this._entryId()) return this._press("start_movie_night", node, () => Promise.resolve(this._noEntry(node)));
     return this._jfAction("start_movie_night", data, node, "Couldn't start movie night");
   }
@@ -251,7 +266,21 @@ class JamJamfin extends JamBase {
     return this._ws(msg);
   }
   search(q) { return this._ws({type: "media_player/search_media", entity_id: this._config.entity, search_query: String(q).slice(0, 100)}); }
-  /* Continue watching: [] while unknown / none. Loads once a minute at most, redraws when it arrives. */
+  /* jamfin.browse (0.4.0) answers {items: [{id, title, year, kind, position, runtime, played, poster, thumb, backdrop}]}:
+     items as browse children (media_content_id item:<id>, thumbnail = poster / thumb) + position / runtime / played. */
+  _browseSvc(path) {
+    const h = this._hass, id = this._entryId();
+    if (!h || typeof h.callWS !== "function") return Promise.reject(new Error("No websocket"));
+    const data = Object.assign({path}, id ? {config_entry_id: id} : {});
+    return h.callWS({type: "call_service", domain: "jamfin", service: "browse", service_data: data, return_response: true}).then(r => {
+      const res = (r && r.response) || {}, list = Array.isArray(res) ? res : res.items || res.children || [];
+      return list.filter(x => x && (x.id || x.item_id)).map(x => ({title: x.year && !/\(\d{4}\)$/.test(x.title || "") ? `${x.title} (${x.year})` : String(x.title || ""), media_class: x.kind === "episode" ? "episode" : "movie",
+        media_content_type: x.kind === "episode" ? "episode" : "movie", media_content_id: "item:" + (x.id || x.item_id), can_play: true, can_expand: false,
+        thumbnail: x.poster || x.thumb || null, backdrop: x.backdrop || null, position: jfNum(x.position), runtime: jfNum(x.runtime), played: !!x.played}));
+    });
+  }
+  /* Continue watching: [] while unknown / none. Loads once a minute at most, redraws when it arrives. 0.4.0: jamfin.browse
+     path "continue" (artwork URLs from the answer, never kept past the minute); before: the browse folder titled continue. */
   continueList() {
     const j = this._jfCont;
     if (j && Date.now() - j.t < 60000) return j.items;
@@ -259,12 +288,13 @@ class JamJamfin extends JamBase {
     if (!mp || !((Number(mp.attributes.supported_features) || 0) & JF_BROWSE) || UNAVAILABLE.has(mp.state) || mp.state === "off") return j ? j.items : [];
     const keep = j ? j.items : [];
     this._jfCont = {t: Date.now(), items: keep};
-    this.browse().then(root => {
+    const legacy = () => this.browse().then(root => {
       const f = ((root && root.children) || []).find(x => x && x.can_expand && /continue|resume|in progress/i.test(String(x.title || "")));
       return f ? this.browse(f.media_content_id, f.media_content_type).then(r => ((r && r.children) || []).filter(x => x && x.can_play).slice(0, 3)) : [];
-    }).then(items => {
+    });
+    (this._jf04() ? this._browseSvc("continue").then(items => items.slice(0, 3), legacy) : legacy()).then(items => {
       this._jfCont = {t: Date.now(), items};
-      if (items.length !== keep.length || items.some((x, i) => x.media_content_id !== (keep[i] || {}).media_content_id)) { this._sig = null; if (this.isConnected) this._render(false); }
+      if (items.length !== keep.length || items.some((x, i) => x.media_content_id !== (keep[i] || {}).media_content_id || x.thumbnail !== (keep[i] || {}).thumbnail)) { this._sig = null; if (this.isConnected) this._render(false); }
     }, () => { this._jfCont = {t: Date.now(), items: []}; });
     return keep;
   }
