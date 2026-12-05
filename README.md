@@ -580,6 +580,7 @@ stereo:
 | `input_signal_entity` | Optional: the input only counts while this sensor reports a signal (not "No signal" / off / unavailable) |
 | `playback_entity` | 1.1.0: a media_player (or a list) that knows what the TV plays when its own player does not: Android TV Remote reports "on" and the app only. Default: found by itself, the TV's Google Cast player (registry platform `cast`, on the TV's device or named like it: "Phoster" for "Phoster - Android TV"); `false` = none. While the TV is on, the first of them that is playing / paused / buffering an app that matches the one on screen gives the card Playing / Paused, the title, artist and position (a session of another app is ignored as stale). Without playback the card says "On · YouTube" (the source on screen, else the app), never idle |
 | | Highlight comes only from these live signals (0.3.5): select states and tap options are not used (`source_entities` is ignored); nothing matches → no tile marked |
+| `jamfin_entity` | 1.9.0: Jamfin's media_player (platform `jamfin`, the jamfin-ha integration); `false` = none. Default: found by itself among the `jamfin` media players: the one on the TV's device or whose device / name matches the TV's ("Phoster" for "Phoster - Android TV", or a part of the card's name), else the only one. While Jamfin plays or pauses on the TV (and its `jamfin_online` is not false) the card shows Jamfin's now playing: the poster, the title, the chapter, the position and "ends 9:42" (moving each second), Playing / Paused · Jamfin, previous chapter / play-pause / next chapter, a Skip intro / Skip credits key while the segment sensor offers one, and a third key, **Now playing**, beside Remote and Source. The TV pop-up (and the kiosk sheet's left column) starts with Jamfin's block: a scrubber with a tick per chapter (release = `jamfin.seek`) and the Chapter / Audio / Subtitles pickers (`select.select_option` on the player's siblings, found by themselves on its device). When Jamfin is not on the TV's screen, an action turns the TV on if needed, opens Jamfin (the source whose name or `match.app` says Jamfin, else the `select.hisense_tv_launch_app` option), shows "Opening Jamfin on the TV…", waits 3 s and tries once more. The volume stays the TV's; otherwise the card is unchanged |
 | `power_action` | Power triangle and Turn on key action (default `remote.toggle`) |
 | `volume_up_action`, `volume_down_action`, `mute_action` | The violet volume rocker on the card (keys without an action are left out; Vol keys repeat while held) |
 | `stereo` | `{power_action, inputs: [{name, tap_action, match}], volume_up_action, volume_down_action, mute_action, input_entity, title, accent}`: Stereo group of the Remote sheet (violet; hidden without it; `input_entity` state fills the matching input) |
@@ -996,40 +997,10 @@ players:
 | `players` | `{entity, name, power, app_entity, icon}`: `power` = a switch shown as POWER + a small switch (the card shows while it is on), `app_entity` = a sensor with the app's name, `icon`: tv / speaker / screen / plug |
 | `empty` | Text when nothing plays (default "Nothing playing") |
 
-### jam-jamfin
-Jamfin (the household's own Jellyfin client on the TV, through the jamfin-ha integration) in the Hi-Fi look. The card:
-playing / paused = poster, JAMFIN · PLAYING · FILM (TRAILER for previews), title, chapter, progress (it moves each
-second), play / pause in the film's colour and Audio / Subs / Chapter keys; movie night = a gold band, the phase, the
-headline and the players; nothing on = Browse, Movie night and Continue watching (when Jamfin's browse has that folder).
-The pop-up has three tabs: Now playing (backdrop, the timecode and the time left, a scrubber with chapter ticks, Skip
-while a segment can be skipped, chapter / −10 / play / +30 / chapter keys, the pickers, Stop and go to Jamfin home),
-Browse (search, folders, a film's page: Resume / Play from the start / Play on TV) and Movie night (the setup form, then
-lobby, reveal, matchups with the countdown, bracket and champion, with the host keys and a trailer per side). The
-player's siblings (sensors, selects, buttons, images of the same device) are found by themselves.
-When Jamfin is not on the TV's screen, an action turns the TV on if needed, opens Jamfin with the TV's app launcher
-(Opening Jamfin on the TV…), waits and tries once more. The movie night join link only ever shows as "Join on this phone".
-With jamfin-ha 0.4.0 the card also shows every chapter on the scrubber, the integration's movie night themes, the films'
-posters in matchups and for the champion, and Continue watching with progress from `jamfin.browse` (Resume / Play from the
-start); with older versions those parts fall back as described above.
-```yaml
-type: custom:jam-jamfin
-entity: media_player.phoster_3
-tv_entity: media_player.living_room_phoster_android_tv
-launch_select: select.hisense_tv_launch_app
-launch_option: Jamfin TV
-```
-| Option | Description |
-|---|---|
-| `entity` | Jamfin's media player (required) |
-| `name` | Name (default Jamfin) |
-| `kicker` | The pop-up's eyebrow (default "Jamfin · <area> TV") |
-| `tv_entity` | The TV's media player, turned on before Jamfin is opened (default `media_player.living_room_phoster_android_tv`) |
-| `launch_select` / `launch_option` | The TV's app launcher select and the option that opens Jamfin (default `select.hisense_tv_launch_app` / `Jamfin TV`) |
-| `launch_wait` | Milliseconds to wait after opening Jamfin before the retry (default 3000) |
-| `config_entry_id` | The Jamfin config entry the `jamfin.*` actions need (default: the player's device's entry) |
-| `themes` | Movie night theme presets (default Anything, Comfort films, Christmas, Animated, Cult classics) |
-| `<key>_entity` | Override a sibling: `playback`, `media_kind`, `chapter`, `segment`, `profile`, `film_colour`, `movie_night`, `audio`, `subtitles`, `chapter_select`, `next_chapter`, `previous_chapter`, `skip_segment`, `go_home`, `start_movie_night`, `poster`, `backdrop`, `logo`, `thumbnail`, `moments` |
-| `size` | `kiosk`: for now the phone layout, centred |
+### jam-jamfin (retired)
+Retired in 1.9.0: Jamfin's now playing lives in [jam-tv](#jam-tv) (`jamfin_entity`), and browse and movie night live in
+the Jamfin add-on. A dashboard that still has `type: custom:jam-jamfin` shows one line, "Jamfin now lives in the TV
+card. Remove this card."; the card picker no longer offers it.
 
 ## Design rules
 Hi-Fi (calm instruments): flat panels with a 1px hairline and soft corners (16px cards, 12px keys, 22px sheets, 999px

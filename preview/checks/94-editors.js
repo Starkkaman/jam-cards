@@ -18,7 +18,7 @@ const path = require("path");
 const PHASE1 = ["jam-heading", "jam-hero", "jam-tile", "jam-choice", "jam-slider", "jam-button", "jam-gauge", "jam-fan",
   "jam-humidifier", "jam-weather", "jam-graph", "jam-alerts", "jam-light", "jam-speaker",
   "jam-media", "jam-house", "jam-screensaver", // phase 1b
-  "jam-list", "jam-panel", "jam-tabs", "jam-scenes", "jam-tv", "jam-jamfin"]; // phase 2 (1.8.0: jam-jamfin, entities + launcher) (object lists; jam-tv: main keys + sources). 1.0.0: jam-looks and the look cards are gone
+  "jam-list", "jam-panel", "jam-tabs", "jam-scenes", "jam-tv"]; // phase 2 (object lists; jam-tv: main keys + sources). 1.0.0: jam-looks and the look cards are gone; 1.9.0: jam-jamfin too (Jamfin lives in jam-tv)
 const SELECTORS = new Set(["entity", "text", "number", "boolean", "select", "icon", "ui_action", "ui_color", "config_entry", "object", "color_rgb"]);
 
 /* README "### jam-x" section -> the backticked option names of its table's first column (+ rows: option -> its table row). */
@@ -253,7 +253,7 @@ module.exports = async (page, check) => {
     check(!!e.name && !!e.description && e.doc === "https://github.com/Starkkaman/jam-cards#" + e.type && readmeTags.has(anchor) && e.preview === e.stub,
       `editors customCards ${e.type}: name, description, documentationURL, preview=${e.preview}`);
   }
-  check(r.entries.length === 31 && !r.entries.some(e => e.type === "jam-looks"), `editors: 31 jam customCards entries, the retired jam-looks not offered (${r.entries.length})`);
+  check(r.entries.length === 30 && !r.entries.some(e => e.type === "jam-looks" || e.type === "jam-jamfin"), `editors: 30 jam customCards entries, the retired jam-looks / jam-jamfin not offered (${r.entries.length})`);
   for (const [tag, f] of Object.entries(r.fixtures)) {
     console.log(`INFO editors fixtures ${tag}: ${f.ok} fit the form, ${f.yaml.length} go to YAML${f.yaml.length ? " (" + [...new Set(f.yaml)].join(" | ") + ")" : ""}`);
     if (f.lists) check(!f.uncovered.length && !f.trip.length, `editors ${tag}: ${f.lists} object lists in fitting fixture / README configs round-trip, every item key is a field` +

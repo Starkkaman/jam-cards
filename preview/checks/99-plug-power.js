@@ -49,7 +49,7 @@ module.exports = async (page, check) => {
   check(S[1] && S[1].power === "sensor.pp_ipad_plug_current_consumption" && S[1].today === "sensor.pp_ipad_plug_today_s_consumption" && S[1].voltage === "sensor.pp_ipad_plug_voltage" &&
     S[1].current === "sensor.pp_ipad_plug_current" && S[2] === null && S[3] === null,
     `plug: unavailable sensors found by their ids; no power sensor / power: false = none (${JSON.stringify(S.slice(1))})`);
-  check(r.cards === 31 && r.counts.join() === "4,6", `plug: no card type added (${r.cards} jam customCards), the switch-list / humidifier previews keep their counts (${r.counts})`);
+  check(r.cards === 30 && r.counts.join() === "4,6", `plug: no card type added (${r.cards} jam customCards), the switch-list / humidifier previews keep their counts (${r.counts})`);
 
   // ---------- the working plug's pop-up ----------
   const open = await page.evaluate(async () => {

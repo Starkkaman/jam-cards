@@ -26,6 +26,9 @@
     remote_card? (jam-remote config merged over the default: entity = remote, media_player, sections TV (+ Stereo); set rows /
       layout / sections there to replace them; commands / labels / actions are merged; commands.home / actions.home also
       drive the Source sheet's Home screen tile), remote_title? ("Remote"),
+    jamfin_entity? (1.9.0: Jamfin's media_player, platform jamfin, or false; default auto: see src/cards/jam-tv-jamfin.js.
+      While Jamfin plays or pauses on the TV the Hi-Fi drawing shows Jamfin's now playing and its keys: chapter keys,
+      Skip intro / credits, the scrubber and the Chapter / Audio / Subtitles pickers in the pop-up and the kiosk sheet),
     accent? (DESIGN "Colour system"), size? ("kiosk", 0.6.0: fullscreen-sheet layout, see below)}
    Round 3 (2026-10-30, docs/ROUND3.md "TV"): the card always opens on Now playing; there is no tab switch any more.
    Poster (min 178px, bottom-right 16px cut): artwork (entity_picture, cover) or a flat accent block with Golden Arm bars;
@@ -120,18 +123,20 @@ const JAM_TV_SHEET_CSS = `
     @media (max-width:420px){ .tile > .face{font-size:max(12px,calc(1.05rem * var(--disp-scale)))} .tile .gl{right:8px} .tile .gl svg{width:20px;height:20px} }`;
 /* Art analysis cache: src -> {light, busy} (luminance of the text area + its spread). */
 const JAM_TV_ART = new Map(), JAM_TV_ART_MAX = 64;
-class JamTv extends JamSheetHost(JamBase) {
+class JamTv extends JamTvJamfin(JamSheetHost(JamBase)) {
   validate(c) {
     if (!c.media_player || !c.media_player.startsWith("media_player.")) throw new Error("jam-tv: media_player must be a media_player");
     if (c.remote && !c.remote.startsWith("remote.")) throw new Error("jam-tv: remote must be a remote");
     for (const k of ["sources", "launchers", "source_entities"]) if (c[k] !== undefined && !Array.isArray(c[k])) throw new Error(`jam-tv: ${k} must be a list`);
     if (c.stereo !== undefined && (!c.stereo || typeof c.stereo !== "object")) throw new Error("jam-tv: stereo must be an object");
     if (c.size !== undefined && !["kiosk", "normal"].includes(c.size)) throw new Error("jam-tv: size is kiosk or normal");
+    if (c.jamfin_entity !== undefined && c.jamfin_entity !== false && !(typeof c.jamfin_entity === "string" && /^media_player\.[a-z0-9_]+$/.test(c.jamfin_entity)))
+      throw new Error("jam-tv: jamfin_entity must be Jamfin's media_player or false");
   }
   setConfig(c) { this._closeSources(); super.setConfig(c); }
   watched() {
     const c = this._config, st = c.stereo || {};
-    return [c.media_player, c.remote, c.current_app_entity, c.input_entity, c.input_signal_entity, st.input_entity, ...this._playbackIds()].filter(x => typeof x === "string" && x);
+    return [c.media_player, c.remote, c.current_app_entity, c.input_entity, c.input_signal_entity, st.input_entity, ...this._playbackIds(), ...this._jfWatched()].filter(x => typeof x === "string" && x);
   }
   /* playback_entity (1.1.0): the configured players, else (auto) the TV's Google Cast player: a media_player of platform
      cast on the TV's device, else one whose name is the TV's name before " - " (Android TV Remote names the entity "Phoster
@@ -510,4 +515,4 @@ function jamTvUrl(h, u) {
   try { if (h && typeof h.hassUrl === "function") return h.hassUrl(u); } catch (e) { /* fall through */ }
   return u;
 }
-register("jam-tv", JamTv, "Jam TV", "Smart TV: artwork poster with power, transport, volume rocker; Remote (TV + Stereo groups) and Source sheets.");
+register("jam-tv", JamTv, "Jam TV", "Smart TV: artwork poster with power, transport, volume rocker; Remote (TV + Stereo groups) and Source sheets; Jamfin's now playing with chapters, audio and subtitles.");

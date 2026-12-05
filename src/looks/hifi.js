@@ -44,7 +44,9 @@
     more: '<circle class="f" cx="3" cy="8" r="1.7"/><circle class="f" cx="8" cy="8" r="1.7"/><circle class="f" cx="13" cy="8" r="1.7"/>',
     shuffle: '<path d="M1.5 4.5h3l6 7h4M1.5 11.5h3l6-7h4M12.5 2.5l2 2-2 2M12.5 9.5l2 2-2 2"/>',
     heart: '<path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 5a3 3 0 0 1 6 1.2C14 10 8 13.5 8 13.5z"/>',
-    heartOn: '<path class="f" d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 5a3 3 0 0 1 6 1.2C14 10 8 13.5 8 13.5z"/>'};
+    heartOn: '<path class="f" d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 5a3 3 0 0 1 6 1.2C14 10 8 13.5 8 13.5z"/>',
+    film: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M5 2.5v11M11 2.5v11M2 6h3M2 10h3M11 6h3M11 10h3"/>',
+    skip: '<path class="f" d="M3 3l7 5-7 5z"/><path d="M12.5 3v10"/>'};
   const OG = {tree: '<path d="M15 4l7 9h-4l5 7H7l5-7H8z"/><path d="M15 20v6"/>',
     fan: '<circle cx="15" cy="13" r="2"/><path d="M15 11c0-4 1.5-6.5 4-6.5s2.5 4-4 6.5zM17 13c4 0 6.5 1.5 6.5 4s-4 2.5-6.5-4zM15 15c0 4-1.5 6.5-4 6.5s-2.5-4 4-6.5zM13 13c-4 0-6.5-1.5-6.5-4s4-2.5 6.5 4z"/><path d="M15 21v5M11 26h19"/>',
     tv: '<rect x="3" y="6" width="24" height="15" rx="2"/><path d="M11 25h8M15 21v4"/>', spk: '<rect x="8" y="3" width="14" height="24" rx="3"/><circle cx="15" cy="17" r="4.5"/><path d="M15 8h.01"/>',
@@ -335,9 +337,8 @@
      Cards
      ===================================================================================================================== */
   const R = {};
-  /* jam-jamfin (1.8.0): drawn in src/looks/hifi-jamfin.js with these parts. */
-  const JF = hifiJamfin({ce, key, lab, popup, fillPop, fader, jamState});
-  R["jam-jamfin"] = JF.render;
+  /* Jamfin inside jam-tv (1.9.0): its parts are drawn in src/looks/hifi-tv-jamfin.js (used by R["jam-tv"], tvPop, tvKioskBody). */
+  const JF = hifiTvJamfin({ce, key, lab, fader, clock});
 
   /* ---------- jam-light: name row, then the rocker (or the small switch) beside a vertical fader ---------- */
   function lampKind(c, name, group) {
@@ -1829,13 +1830,25 @@
     }
     return row;
   }
+  /* jam-tv while Jamfin plays (1.9.0, jfNow(card): card._jfNow(), see src/cards/jam-tv-jamfin.js): Jamfin's poster, title,
+     chapter, time and ends line, its chapter / play-pause keys and Skip intro, and a third key "Now playing" (the pop-up);
+     the volume stays the TV's. The pop-up and the kiosk sheet start with Jamfin's block (scrubber, Chapter / Audio /
+     Subtitles pickers, open in place: card._jfPick). */
+  const jfNow = card => (typeof card._jfNow === "function" ? card._jfNow() : null);
   R["jam-tv"] = (card, b) => {
-    const c = card._config, t = tvState(card), {title} = tvNames(card), kio = c.size === "kiosk";
-    const root = ce("div", "cm" + (kio ? " kio ktv" : " cw mc")); root.dataset.st = t.off ? "off" : "on";
+    const c = card._config, t = tvState(card), {title} = tvNames(card), kio = c.size === "kiosk", j = jfNow(card);
+    card._jfLive = [];
+    if (!j) card._jfPick = null;
+    const root = ce("div", "cm" + (kio ? " kio ktv" : " cw mc")); root.dataset.st = t.off && !j ? "off" : "on";
     b.append(root);
     if (kio) { tvKioskBody(card, root, t); if (card._cmPop) fillPop(card); return true; }
-    root.append(nameRow({glyph: og("tv"), name: title, word: tvWord(card, t), open: () => tvPop(card), label: `${title}: open controls`}));
-    if (t.off) {
+    root.append(nameRow({glyph: og("tv"), name: title, word: j ? JF.word(j) : tvWord(card, t), open: () => tvPop(card), label: `${title}: open controls`}));
+    if (j) {
+      root.append(...JF.what(card, j), JF.transport(card, j));
+      const sk = JF.skip(card, j); if (sk) root.append(sk);
+      const v = tvVolume(card, false, false);
+      if (v) { const vr = ce("div", "vrow"); vr.append(lab("Vol"), v); root.append(vr); }
+    } else if (t.off) {
       root.append(key(t.unavailable ? OFFLINE : "Turn on", "pwr", () => card._power(), {cls: "wide", key: "turn_on", disabled: t.unavailable}));
     } else {
       const what = ce("div", "what");
@@ -1855,6 +1868,7 @@
     const k2 = ce("div", "k2");
     if (card._remoteCfg().entity) k2.append(key("Remote", "remote", () => remotePop(card), {key: "remote"}));
     if (card._sources.length || card._homeRun()) k2.append(key(c.source_label || "Source", "grid", () => tvPop(card), {key: "source"}));
+    if (j) { k2.append(JF.nowKey(() => tvPop(card))); k2.className = C("k3 jfk3"); }
     if (k2.children.length) root.append(k2);
     if (card._cmPop) fillPop(card);
     return true;
@@ -1894,10 +1908,16 @@
   }
   function tvPop(card) {
     const c = card._config, {title, device, room} = tvNames(card);
-    popup(card, {kicker: [room, device].filter(Boolean).join(" · ") || "TV", title, kiosk: false, fill: body => {
-      const t = tvState(card);
-      body.append(tvSummary(card, t));
-      if (t.off) body.append(key(t.unavailable ? OFFLINE : "Turn on", "pwr", () => card._power(), {cls: "or big wide", key: "turn_on", disabled: t.unavailable}));
+    popup(card, {kicker: [room, device].filter(Boolean).join(" · ") || "TV", title, kiosk: false, cls: jfNow(card) ? "jfpop" : "", onClose: () => { card._jfPopLive = null; card._jfPick = null; card._jfArm && card._jfArm(); }, fill: body => {
+      const t = tvState(card), j = jfNow(card);
+      card._jfPopLive = [];
+      if (j && card._jfPick) { const pk = JF.picker(card, j, () => fillPop(card), false); if (pk) { body.append(pk); return; } }
+      if (j) {
+        body.append(JF.block(card, j, {open: k => { card._jfPick = k; fillPop(card); }}), JF.transport(card, j));
+        const sk = JF.skip(card, j); if (sk) body.append(sk);
+        if (card._jfArm) card._jfArm();
+      } else body.append(tvSummary(card, t));
+      if (j) { /* Jamfin's keys stand in for the TV's */ } else if (t.off) body.append(key(t.unavailable ? OFFLINE : "Turn on", "pwr", () => card._power(), {cls: "or big wide", key: "turn_on", disabled: t.unavailable}));
       else body.append(tvTransport(card, t, true));
       const v = tvVolume(card, false, false);
       if (v) body.append(blk(c.volume_label || "Stereo volume", v));
@@ -1910,9 +1930,14 @@
   }
   /* Kiosk TV sheet body (size: kiosk): left = summary, transport, volume, Remote + power; right = the source grid. */
   function tvKioskBody(card, root, t) {
-    const c = card._config, med = ce("div", "kmed"), L = ce("div", "cw kcol"), Rc = ce("div", "cw kcol");
-    L.append(tvSummary(card, t, true));
-    if (t.off) L.append(key(t.unavailable ? OFFLINE : "Turn on", "pwr", () => card._power(), {cls: "wide", key: "turn_on", disabled: t.unavailable}));
+    const c = card._config, med = ce("div", "kmed"), L = ce("div", "cw kcol"), Rc = ce("div", "cw kcol"), j = jfNow(card);
+    const again = () => { card._sig = null; card._render(true); };
+    card._jfPopLive = [];
+    if (j) {
+      L.append(JF.block(card, j, {kio: true, open: k => { card._jfPick = k; again(); }}), JF.transport(card, j));
+      const sk = JF.skip(card, j); if (sk) L.append(sk);
+    } else L.append(tvSummary(card, t, true));
+    if (j) { /* Jamfin's keys */ } else if (t.off) L.append(key(t.unavailable ? OFFLINE : "Turn on", "pwr", () => card._power(), {cls: "wide", key: "turn_on", disabled: t.unavailable}));
     else L.append(tvTransport(card, t, true));
     const v = tvVolume(card, true, true);
     if (v) L.append(blk(c.volume_label || "Stereo volume", v));
@@ -1920,7 +1945,9 @@
     if (card._remoteCfg().entity) k2.append(key("Remote", "remote", () => remotePop(card, true), {key: "remote"}));
     k2.append(key(t.off ? "Turn on" : "Turn off", "pwr", () => card._power(), {key: "power", disabled: t.unavailable}));
     L.append(k2);
-    if (card._sources.length || card._homeRun()) Rc.append(lab(c.source_label || "Source"), sourceGrid(card, t));
+    const pk = j && card._jfPick ? JF.picker(card, j, again, true) : null;
+    if (pk) Rc.append(pk);
+    else if (card._sources.length || card._homeRun()) Rc.append(lab(c.source_label || "Source"), sourceGrid(card, t));
     med.append(L, Rc); root.append(med);
   }
   /* The remote (round 5, "I really like the remote": soft plastic, the red IR window flashes on each press). Keys run the

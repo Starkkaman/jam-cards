@@ -79,7 +79,7 @@ const JE_LABELS = {
   sticky: "Sticky", scenes: "Scenes", data: "Data", current_entity: "Current scene (input_select)", wrap: "Wrap",
   media_player: "Media player", remote: "Remote", source_label: "Source tab name", sources: "Sources", app: "Apps",
   input: "Inputs", exact: "Exact app name", current_app_entity: "Current app", input_entity: "Input entity",
-  input_app: "Apps that mean \"showing an input\"", input_signal_entity: "Input signal", volume_up_action: "Volume up",
+  input_app: "Apps that mean \"showing an input\"", input_signal_entity: "Input signal", jamfin_entity: "Jamfin player", volume_up_action: "Volume up",
   volume_down_action: "Volume down", mute_action: "Mute", match: "Lights up for",
   looks: "Looks to show (theme names, subset and order)",
   show_swatches: "Swatches (whites and colours)", colors: "Colour swatches", keys: "Keys", all_on: "All on key", all_off: "All off key",
@@ -92,13 +92,12 @@ const JE_LABELS = {
 };
 /* Per card labels where a shared key means something else (jam-house `alerts` = alert chips). */
 const JE_TAG_LABELS = {
-  "jam-jamfin": {entity: "Jamfin player", kicker: "Pop-up eyebrow", tv_entity: "The TV", launch_select: "TV app launcher", launch_option: "Launcher option",
-    launch_wait: "Wait after launch (ms)", config_entry_id: "Jamfin entry"},
 };
 const JE_HELP = {
   inside_more: "The inside half opens indoor climate (rooms, 24 h graphs); off = the sensor's details. Options in YAML.",
   outside_more: "The outside half opens the five-day forecast; off = the weather's details. Options in YAML.",
   playback_entity: "A player that knows what the TV plays (its Google Cast player; found by itself when empty).",
+  jamfin_entity: "Jamfin's player (found by itself when empty; false in YAML = no Jamfin). While Jamfin plays, the card shows it.",
   accent: "A hue, or type a room alias (living, kitchen, master, marissa, music, nerd, alert).",
   show_color_temp: "Default: when the light supports colour temperature.",
   show_color: "Default: when the light supports colour.",
@@ -252,14 +251,6 @@ const JAM_EDITORS = {
         if (has(x)) out[k] = x;
       return out; },
   },
-  "jam-jamfin": {
-    schema: [jeEnt("entity", "media_player", {required: true}), jeText("name"), jeText("kicker"),
-      jeGrid(jeEnt("tv_entity", "media_player"), jeEnt("launch_select", "select")), jeGrid(jeText("launch_option"), jeNum("launch_wait", {min: 0, max: 30000}, {default: 3000})),
-      jeSel("size", ["normal", "kiosk"], {default: "normal"}), jeMore("Advanced", [jeText("config_entry_id")])],
-    // the starter: Jamfin's player (platform jamfin in the entity registry), else the first media_player
-    stub: (h, e) => { const ents = (h && h.entities) || {}, jf = Object.keys(ents).find(x => x.startsWith("media_player.") && ents[x].platform === "jamfin");
-      return {entity: jf || jePick(h, e, jeDom("media_player"), "media_player.jamfin")}; },
-  },
   "jam-weather": {
     schema: [jeEnt("entity", "weather", {required: true}),
       jeGrid(jeSel("forecast_type", ["daily", "hourly", "twice_daily"], {default: "daily"}), jeNum("days", {min: 1, max: 14}, {default: 5})),
@@ -379,7 +370,7 @@ const JAM_EDITORS = {
         {name: "icon", selector: {select: {mode: "dropdown", custom_value: true, options: JE_TV_GLYPHS}}},
         JE_ACTION("tap_action"), JE_ACTION("hold_action"), jeObj("match", [jeTexts("app"), jeTexts("input")]), jeBool("exact")], {label: "name"}),
       jeMore("On now", [jeEnt("current_app_entity", ["sensor", "select", "input_select"]), jeEnt("input_entity", ["select", "input_select", "sensor"]),
-        jeTexts("input_app"), jeEnt("input_signal_entity"), jeEnt("playback_entity", "media_player")]),
+        jeTexts("input_app"), jeEnt("input_signal_entity"), jeEnt("playback_entity", "media_player"), jeEnt("jamfin_entity", "media_player")]),
       jeMore("Power and volume", ["power_action", "volume_up_action", "volume_down_action", "mute_action"].map(JE_ACTION))],
     check: c => { if (c.launchers !== undefined) throw new Error('jam-tv: "launchers" (the old name of sources) is edited in YAML (code editor); rename it to sources to use the form.'); },
     stub: (h, e) => { const r = jePick(h, e, jeDom("remote"), null);
