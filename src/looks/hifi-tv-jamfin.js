@@ -3,12 +3,13 @@
    parts R["jam-tv"], tvPop and tvKioskBody use while the card's _jfNow() (src/cards/jam-tv-jamfin.js) says Jamfin plays
    or pauses on the TV, plus the jf-prefixed CSS the pack adds:
    - word(j): the name row's state word, "Playing · Jamfin" / "Paused · Jamfin";
-   - what(card, j): the face's now playing: the poster (image poster, else the player's picture), the chapter name as the
+   - what(card, j, open): the face's now playing (the button that opens the pop-up): the poster (image poster, else the player's picture), the chapter name as the
      kicker, the title, "42:21 / 1:56:00 · ends 9:42" and the progress line (both move each second while playing);
    - transport(card, j): previous chapter / play-pause (media_player.media_play_pause on Jamfin's player; the orange key
      while playing) / next chapter; skip(card, j): "Skip intro" / "Skip credits" while the segment sensor has an action;
-   - nowKey(run): the "Now playing" key (film glyph) beside Remote and Source;
-   - block(card, j, {kio, open}): the pop-up's / kiosk sheet's first block: poster, word, title (series line), the time
+   - what's playing is a button while Jamfin is active (the face's artwork + kicker / title / time, the kiosk block's head):
+     "Arrival: open now playing" opens the TV pop-up (open(); 44px at least, a focus ring);
+   - block(card, j, {kio, open, now}): the pop-up's / kiosk sheet's first block: poster, word, title (series line), the time
      and end line, the scrubber (release = jamfin.seek; a tick per chapter, the skippable segment marked), then Chapter /
      Audio / Subtitles with their current values (rows in the pop-up, three keys on a kiosk) that open(k) a picker;
    - picker(card, j, done, kio): the picker list in place (radio rows; chapters with their start times; a choice =
@@ -37,8 +38,16 @@ function hifiTvJamfin(P) {
     return s;
   }
   /* The face's now playing (title, poster, chapter, time line, progress); its time and progress move each second. */
-  function what(card, j) {
-    const box = ce("div", "jfwh"), tx = span("jftx");
+  /* What's playing as a button that opens the TV pop-up (open), or a plain block without one. */
+  const nowBtn = (cls, j, open) => {
+    if (!open) return ce("div", cls);
+    const b = ce("button", cls + " jfnow"); b.type = "button"; b.dataset.key = "jf:open";
+    b.setAttribute("aria-label", `${j.title || "Jamfin"}: open now playing`);
+    b.addEventListener("click", e => { e.stopPropagation(); open(); });
+    return b;
+  };
+  function what(card, j, open) {
+    const box = nowBtn("jfwh", j, open), tx = span("jftx");
     const kick = j.chapter ? j.chapter.name : epLine(j);
     if (kick) tx.append(lab(kick, "jfkk"));
     tx.append(span("mtitle", j.title || "Jamfin"));
@@ -68,12 +77,11 @@ function hifiTvJamfin(P) {
     const w = j.segment.kind && j.segment.kind !== "unknown" ? j.segment.kind.toLowerCase() : "segment";
     return key(`Skip ${w}`, "skip", e => card.jfSkip(e.currentTarget), {cls: "wide jfskip", key: "jf:skip"});
   }
-  const nowKey = run => key("Now playing", "film", run, {key: "jf:now"});
   /* The pop-up / kiosk block (see the header). */
   function block(card, j, o) {
     const kio = !!(o && o.kio), box = ce("div", "cw mc sum jfnp" + (kio ? " jfkb" : ""));
     const st = status(card); if (st) box.append(st);
-    const top = ce("div", "jfhd"), tx = span("jftx");
+    const top = nowBtn("jfhd", j, o && o.now), tx = span("jftx");
     tx.append(lab(word(j)), span("mtitle" + (kio ? " xl" : ""), j.title || "Jamfin"));
     const ep = epLine(j);
     if (ep) tx.append(span("msub", ep));
@@ -146,6 +154,8 @@ function hifiTvJamfin(P) {
 .jfart{display:block;width:56px;aspect-ratio:2/3;object-fit:cover;border-radius:10px;border:1px solid var(--cln);background:var(--ckey);box-sizing:border-box}
 .jfart.jfartp{width:52px}
 .jfart.jfartk{width:72px}
+.jfnow{appearance:none;cursor:pointer;background:none;border:0;padding:0;margin:0;width:100%;min-height:44px;text-align:left;color:inherit;font:inherit;border-radius:12px}
+.jfnow:focus-visible{outline:2px solid var(--cink);outline-offset:3px}
 .jftx{display:flex;flex-direction:column;gap:3px;min-width:0}
 .jftx > .c-lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jftx > .c-msub{margin-top:0}
@@ -194,5 +204,5 @@ function hifiTvJamfin(P) {
 .pop.jfpop .jfnp{gap:10px}
 @media (max-height:640px){.c-kio .jfart.jfartk{width:56px}.c-kio .jfnp .c-mtitle.c-xl{font-size:24px;-webkit-line-clamp:1}.c-kio .jfopt{min-height:46px}.c-kio .jfnp{gap:10px}}
 `;
-  return {word, what, transport, skip, nowKey, block, picker, status, css};
+  return {word, what, transport, skip, block, picker, status, css};
 }

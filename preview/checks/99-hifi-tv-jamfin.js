@@ -4,7 +4,8 @@
 //      picker: no horizontal overflow, text >= 12px, targets >= 44px; at 360x720 the pop-up's Jamfin block, keys, volume and
 //      Remote / power fit with no scrolling (Source follows below) and the Audio picker fits;
 //   2. 390x844: the face's words and keys (Playing / Paused · Jamfin, chapter kicker, "ends", previous chapter / play-pause /
-//      next chapter, Skip intro / credits, Now playing beside Remote and Source; offline / idle / jamfin_entity false = the
+//      next chapter, Skip intro / credits, Remote / Source as without Jamfin, what's playing = a button that opens the pop-up
+//      (aria-label, >= 44px, focus ring); offline / idle / jamfin_entity false = the
 //      plain TV face), the position ticks; every call: play-pause = media_player.media_play_pause on Jamfin's player, chapter
 //      keys / Skip = button.press, the scrubber release = jamfin.seek (config entry, position), Chapter / Audio / Subtitles
 //      pickers = select.select_option; chapter ticks (the chapters list, else the starts seen); auto-detect (the player whose
@@ -107,7 +108,7 @@ module.exports = async (page, check) => {
   };
   const shot = async (p, name, clip) => { if (!canShoot) return; await p.screenshot({path: `${SHOTS}/${name}.png`, ...(clip ? {clip} : {})}); };
   const cardClip = p => p.evaluate(() => { const r = window.__tj.card.getBoundingClientRect(); return {x: Math.max(0, r.left - 8), y: Math.max(0, r.top - 8), width: r.width + 16, height: r.height + 16}; });
-  const openPop = async p => { const ok = await p.evaluate(() => window.__tjClick("card", "jf:now", 450)); return ok && !!(await p.evaluate(() => !!window.__tjPop())); };
+  const openPop = async p => { const ok = await p.evaluate(() => window.__tjClick("card", "jf:open", 450)); return ok && !!(await p.evaluate(() => !!window.__tjPop())); };
 
   /* ---------- 1. every phone: layout facts ---------- */
   for (const [w, h] of [[360, 720], [390, 844], [411, 840]]) {
@@ -123,7 +124,7 @@ module.exports = async (page, check) => {
       check(!f.small.length, `tv+jamfin ${w}x${h} face ${v}: targets >= 44px (${f.small.slice(0, 4).join(", ")})`);
       if (v === "credits" || v === "legacy") continue;
       const ok = await openPop(p), g = await p.evaluate(() => window.__tjFacts());
-      check(ok && g.pop, `tv+jamfin ${w}x${h} pop ${v}: Now playing opens the TV pop-up`);
+      check(ok && g.pop, `tv+jamfin ${w}x${h} pop ${v}: tapping what's playing opens the TV pop-up`);
       if (!g.pop) continue;
       check(!g.over.length && g.pop.sw <= 0 && g.docOver <= 0, `tv+jamfin ${w}x${h} pop ${v}: no horizontal overflow (${g.over.slice(0, 4).join(", ")} sw ${g.pop.sw})`);
       check(!g.tiny.length, `tv+jamfin ${w}x${h} pop ${v}: text >= 12px (${g.tiny.slice(0, 4).join(", ")})`);
@@ -154,16 +155,25 @@ module.exports = async (page, check) => {
   check(f1.word === "Playing · Jamfin" && f1.title === "Arrival" && f1.kick === "The Heptapods" && /^42:\d\d \/ 1:56:00 · ends \d{1,2}:\d\d$/.test(f1.sub),
     `tv+jamfin face playing: word, title, chapter kicker, time + ends line (${j(f1)})`);
   check(/^data:image\/svg/.test(f1.art), `tv+jamfin face: the poster image entity's picture (${f1.art.slice(0, 30)})`);
-  const kk = ["jf:prev", "jf:play", "jf:next", "remote", "source", "jf:now"];
+  const kk = ["jf:prev", "jf:play", "jf:next", "remote", "source", "jf:open"];
   check(kk.every(k => f1.keys.includes(k)) && !f1.keys.includes("rew") && !f1.keys.includes("play_pause") && !f1.keys.includes("jf:skip") && f1.play === "Pause",
-    `tv+jamfin face playing: previous chapter / Pause / next chapter, Remote + Source + Now playing, no TV transport, no Skip (${f1.keys})`);
+    `tv+jamfin face playing: previous chapter / Pause / next chapter, Remote + Source, the now-playing button, no TV transport, no Skip (${f1.keys})`);
   const vol = await p.evaluate(() => !!window.__tj.card.shadowRoot.querySelector(".c-vrow"));
   check(vol, "tv+jamfin face: the TV's volume stays");
-  const row = await p.evaluate(() => [...window.__tj.card.shadowRoot.querySelectorAll(".jfk3 [data-key]")].map(k => k.textContent));
-  check(j(row) === j(["Remote", "Source", "Now playing"]), `tv+jamfin face: Remote / Source / Now playing in one row (${row})`);
+  const row = await p.evaluate(() => { const r = window.__tj.card.shadowRoot.querySelector('[data-key="remote"]').parentElement; return {cls: r.className, keys: [...r.querySelectorAll("[data-key]")].map(k => k.textContent)}; });
+  check(j(row.keys) === j(["Remote", "Source"]) && row.cls === "c-k2" && !f1.keys.includes("jf:now"), `tv+jamfin face: the Remote / Source row as without Jamfin, no Now playing key (${j(row)})`);
+  const btn = await p.evaluate(() => { const b = window.__tj.card.shadowRoot.querySelector('[data-key="jf:open"]'); if (!b) return null; b.focus({focusVisible: true});
+    const r = b.getBoundingClientRect(), cs = getComputedStyle(b);
+    return {tag: b.tagName, aria: b.getAttribute("aria-label"), h: Math.round(r.height), w: Math.round(r.width), art: !!b.querySelector(".jfart"), title: (b.querySelector(".c-mtitle") || {}).textContent, ring: cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) >= 2}; });
+  check(btn && btn.tag === "BUTTON" && btn.aria === "Arrival: open now playing" && btn.h >= 44 && btn.w >= 44 && btn.art && btn.title === "Arrival",
+    `tv+jamfin face: what's playing (artwork + words) is a button "Arrival: open now playing", >= 44px (${j(btn)})`);
+  await p.keyboard.press("Tab"); await p.keyboard.press("Shift+Tab");
+  const ring = await p.evaluate(() => { const b = window.__tj.card.shadowRoot.activeElement; if (!b || b.dataset.key !== "jf:open") return {focused: b && b.dataset && b.dataset.key}; const cs = getComputedStyle(b); return {ring: cs.outlineStyle, w: cs.outlineWidth}; });
+  check(ring.ring === "solid" && parseFloat(ring.w) >= 2, `tv+jamfin face: the now-playing button has a focus ring (${j(ring)})`);
   await p.waitForTimeout(1300);
   const f1b = await face();
   check(f1b.sub !== f1.sub, `tv+jamfin face playing: the position ticks (${f1.sub} -> ${f1b.sub})`);
+  await p.evaluate(() => { const a = window.__tj.card.shadowRoot.activeElement; if (a) a.blur(); });
   await shot(p, "face-playing-390-night", await cardClip(p));
   for (const [k, d, s, data] of [["jf:play", "media_player", "media_play_pause", {entity_id: MP}], ["jf:prev", "button", "press", {entity_id: "button.phoster_previous_chapter"}],
     ["jf:next", "button", "press", {entity_id: "button.phoster_next_chapter"}]]) {
@@ -342,6 +352,19 @@ module.exports = async (page, check) => {
     check(m.block === 1 && !m.scroll && !m.over.length, `tv+jamfin kiosk ${w}x${h}: Jamfin's block, no body scroll, no overflow (${m.block} ${m.scroll} ${m.over.slice(0, 4)})`);
     check(!m.tiny.length && !m.small.length, `tv+jamfin kiosk ${w}x${h}: text >= 15px, targets >= 44px (${[...m.tiny, ...m.small].slice(0, 5)})`);
     if (w === 1024) await shot(k, "kiosk-1024-night");
+    if (w === 1024) {
+      const tap = await k.evaluate(async () => {
+        const n0 = document.querySelectorAll(".jam-sheet-host").length, sr = [...document.querySelectorAll(".jam-sheet-host")].pop().shadowRoot;
+        const find = root => { for (const n of root.querySelectorAll("*")) { if (n.dataset && n.dataset.key === "jf:open") return n; if (n.shadowRoot) { const x = find(n.shadowRoot); if (x) return x; } } return null; };
+        const b = find(sr); if (!b) return {b: false};
+        const r = b.getBoundingClientRect(), aria = b.getAttribute("aria-label"), tag = b.tagName;
+        b.click(); await new Promise(r => setTimeout(r, 450));
+        const hs = [...document.querySelectorAll(".jam-sheet-host")], top = hs[hs.length - 1].shadowRoot, block = !!top.querySelector(".jfnp .jfrows");
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true})); await new Promise(r => setTimeout(r, 300));
+        return {b: true, tag, aria, h: Math.round(r.height), opened: hs.length === n0 + 1, block, after: document.querySelectorAll(".jam-sheet-host").length};
+      });
+      check(tap.b && tap.tag === "BUTTON" && tap.aria === "Arrival: open now playing" && tap.h >= 44 && tap.opened && tap.block, `tv+jamfin kiosk: tapping the block's head opens the TV pop-up (${j(tap)})`);
+    }
     const pk = await k.evaluate(async () => {
       const sr = [...document.querySelectorAll(".jam-sheet-host")].pop().shadowRoot;
       const find = root => { for (const n of root.querySelectorAll("*")) { if (n.dataset && n.dataset.key === "jf:pk:chap") return n; if (n.shadowRoot) { const x = find(n.shadowRoot); if (x) return x; } } return null; };

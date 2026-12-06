@@ -1575,12 +1575,13 @@ function jamNowMedia(hass, src) {
    parts R["jam-tv"], tvPop and tvKioskBody use while the card's _jfNow() (src/cards/jam-tv-jamfin.js) says Jamfin plays
    or pauses on the TV, plus the jf-prefixed CSS the pack adds:
    - word(j): the name row's state word, "Playing · Jamfin" / "Paused · Jamfin";
-   - what(card, j): the face's now playing: the poster (image poster, else the player's picture), the chapter name as the
+   - what(card, j, open): the face's now playing (the button that opens the pop-up): the poster (image poster, else the player's picture), the chapter name as the
      kicker, the title, "42:21 / 1:56:00 · ends 9:42" and the progress line (both move each second while playing);
    - transport(card, j): previous chapter / play-pause (media_player.media_play_pause on Jamfin's player; the orange key
      while playing) / next chapter; skip(card, j): "Skip intro" / "Skip credits" while the segment sensor has an action;
-   - nowKey(run): the "Now playing" key (film glyph) beside Remote and Source;
-   - block(card, j, {kio, open}): the pop-up's / kiosk sheet's first block: poster, word, title (series line), the time
+   - what's playing is a button while Jamfin is active (the face's artwork + kicker / title / time, the kiosk block's head):
+     "Arrival: open now playing" opens the TV pop-up (open(); 44px at least, a focus ring);
+   - block(card, j, {kio, open, now}): the pop-up's / kiosk sheet's first block: poster, word, title (series line), the time
      and end line, the scrubber (release = jamfin.seek; a tick per chapter, the skippable segment marked), then Chapter /
      Audio / Subtitles with their current values (rows in the pop-up, three keys on a kiosk) that open(k) a picker;
    - picker(card, j, done, kio): the picker list in place (radio rows; chapters with their start times; a choice =
@@ -1609,8 +1610,16 @@ function hifiTvJamfin(P) {
     return s;
   }
   /* The face's now playing (title, poster, chapter, time line, progress); its time and progress move each second. */
-  function what(card, j) {
-    const box = ce("div", "jfwh"), tx = span("jftx");
+  /* What's playing as a button that opens the TV pop-up (open), or a plain block without one. */
+  const nowBtn = (cls, j, open) => {
+    if (!open) return ce("div", cls);
+    const b = ce("button", cls + " jfnow"); b.type = "button"; b.dataset.key = "jf:open";
+    b.setAttribute("aria-label", `${j.title || "Jamfin"}: open now playing`);
+    b.addEventListener("click", e => { e.stopPropagation(); open(); });
+    return b;
+  };
+  function what(card, j, open) {
+    const box = nowBtn("jfwh", j, open), tx = span("jftx");
     const kick = j.chapter ? j.chapter.name : epLine(j);
     if (kick) tx.append(lab(kick, "jfkk"));
     tx.append(span("mtitle", j.title || "Jamfin"));
@@ -1640,12 +1649,11 @@ function hifiTvJamfin(P) {
     const w = j.segment.kind && j.segment.kind !== "unknown" ? j.segment.kind.toLowerCase() : "segment";
     return key(`Skip ${w}`, "skip", e => card.jfSkip(e.currentTarget), {cls: "wide jfskip", key: "jf:skip"});
   }
-  const nowKey = run => key("Now playing", "film", run, {key: "jf:now"});
   /* The pop-up / kiosk block (see the header). */
   function block(card, j, o) {
     const kio = !!(o && o.kio), box = ce("div", "cw mc sum jfnp" + (kio ? " jfkb" : ""));
     const st = status(card); if (st) box.append(st);
-    const top = ce("div", "jfhd"), tx = span("jftx");
+    const top = nowBtn("jfhd", j, o && o.now), tx = span("jftx");
     tx.append(lab(word(j)), span("mtitle" + (kio ? " xl" : ""), j.title || "Jamfin"));
     const ep = epLine(j);
     if (ep) tx.append(span("msub", ep));
@@ -1718,6 +1726,8 @@ function hifiTvJamfin(P) {
 .jfart{display:block;width:56px;aspect-ratio:2/3;object-fit:cover;border-radius:10px;border:1px solid var(--cln);background:var(--ckey);box-sizing:border-box}
 .jfart.jfartp{width:52px}
 .jfart.jfartk{width:72px}
+.jfnow{appearance:none;cursor:pointer;background:none;border:0;padding:0;margin:0;width:100%;min-height:44px;text-align:left;color:inherit;font:inherit;border-radius:12px}
+.jfnow:focus-visible{outline:2px solid var(--cink);outline-offset:3px}
 .jftx{display:flex;flex-direction:column;gap:3px;min-width:0}
 .jftx > .c-lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jftx > .c-msub{margin-top:0}
@@ -1766,7 +1776,7 @@ function hifiTvJamfin(P) {
 .pop.jfpop .jfnp{gap:10px}
 @media (max-height:640px){.c-kio .jfart.jfartk{width:56px}.c-kio .jfnp .c-mtitle.c-xl{font-size:24px;-webkit-line-clamp:1}.c-kio .jfopt{min-height:46px}.c-kio .jfnp{gap:10px}}
 `;
-  return {word, what, transport, skip, nowKey, block, picker, status, css};
+  return {word, what, transport, skip, block, picker, status, css};
 }
 
 /* Look pack: Calm ("Jam Calm", 2026-11-06). The calm-instrument look of Jam Design pass 6 + 7 (jam-design
@@ -1816,7 +1826,6 @@ function hifiTvJamfin(P) {
     shuffle: '<path d="M1.5 4.5h3l6 7h4M1.5 11.5h3l6-7h4M12.5 2.5l2 2-2 2M12.5 9.5l2 2-2 2"/>',
     heart: '<path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 5a3 3 0 0 1 6 1.2C14 10 8 13.5 8 13.5z"/>',
     heartOn: '<path class="f" d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 5a3 3 0 0 1 6 1.2C14 10 8 13.5 8 13.5z"/>',
-    film: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M5 2.5v11M11 2.5v11M2 6h3M2 10h3M11 6h3M11 10h3"/>',
     skip: '<path class="f" d="M3 3l7 5-7 5z"/><path d="M12.5 3v10"/>'};
   const OG = {tree: '<path d="M15 4l7 9h-4l5 7H7l5-7H8z"/><path d="M15 20v6"/>',
     fan: '<circle cx="15" cy="13" r="2"/><path d="M15 11c0-4 1.5-6.5 4-6.5s2.5 4-4 6.5zM17 13c4 0 6.5 1.5 6.5 4s-4 2.5-6.5-4zM15 15c0 4-1.5 6.5-4 6.5s-2.5-4 4-6.5zM13 13c-4 0-6.5-1.5-6.5-4s4-2.5 6.5 4z"/><path d="M15 21v5M11 26h19"/>',
@@ -3602,7 +3611,7 @@ function hifiTvJamfin(P) {
     return row;
   }
   /* jam-tv while Jamfin plays (1.9.0, jfNow(card): card._jfNow(), see src/cards/jam-tv-jamfin.js): Jamfin's poster, title,
-     chapter, time and ends line, its chapter / play-pause keys and Skip intro, and a third key "Now playing" (the pop-up);
+     chapter, time and ends line (a button: it opens the TV pop-up), its chapter / play-pause keys and Skip intro;
      the volume stays the TV's. The pop-up and the kiosk sheet start with Jamfin's block (scrubber, Chapter / Audio /
      Subtitles pickers, open in place: card._jfPick). */
   const jfNow = card => (typeof card._jfNow === "function" ? card._jfNow() : null);
@@ -3615,7 +3624,7 @@ function hifiTvJamfin(P) {
     if (kio) { tvKioskBody(card, root, t); if (card._cmPop) fillPop(card); return true; }
     root.append(nameRow({glyph: og("tv"), name: title, word: j ? JF.word(j) : tvWord(card, t), open: () => tvPop(card), label: `${title}: open controls`}));
     if (j) {
-      root.append(...JF.what(card, j), JF.transport(card, j));
+      root.append(...JF.what(card, j, () => tvPop(card)), JF.transport(card, j));
       const sk = JF.skip(card, j); if (sk) root.append(sk);
       const v = tvVolume(card, false, false);
       if (v) { const vr = ce("div", "vrow"); vr.append(lab("Vol"), v); root.append(vr); }
@@ -3639,7 +3648,6 @@ function hifiTvJamfin(P) {
     const k2 = ce("div", "k2");
     if (card._remoteCfg().entity) k2.append(key("Remote", "remote", () => remotePop(card), {key: "remote"}));
     if (card._sources.length || card._homeRun()) k2.append(key(c.source_label || "Source", "grid", () => tvPop(card), {key: "source"}));
-    if (j) { k2.append(JF.nowKey(() => tvPop(card))); k2.className = C("k3 jfk3"); }
     if (k2.children.length) root.append(k2);
     if (card._cmPop) fillPop(card);
     return true;
@@ -3705,7 +3713,7 @@ function hifiTvJamfin(P) {
     const again = () => { card._sig = null; card._render(true); };
     card._jfPopLive = [];
     if (j) {
-      L.append(JF.block(card, j, {kio: true, open: k => { card._jfPick = k; again(); }}), JF.transport(card, j));
+      L.append(JF.block(card, j, {kio: true, open: k => { card._jfPick = k; again(); }, now: () => tvPop(card)}), JF.transport(card, j));
       const sk = JF.skip(card, j); if (sk) L.append(sk);
     } else L.append(tvSummary(card, t, true));
     if (j) { /* Jamfin's keys */ } else if (t.off) L.append(key(t.unavailable ? OFFLINE : "Turn on", "pwr", () => card._power(), {cls: "wide", key: "turn_on", disabled: t.unavailable}));

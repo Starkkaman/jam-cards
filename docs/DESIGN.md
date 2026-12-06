@@ -228,6 +228,11 @@ can"); until 0.11 "Jam Calm" (below, "Calm" = Hi-Fi). Calm, ordered, few things 
   - *The TV's state* ("says idle even when I'm watching a movie"): jam-tv `playback_entity` (default: the TV's Google Cast
     player) gives Playing / Paused, the title and position while the TV is on; else the word is "On · <source or app>", never
     idle. The kiosk's TV key follows it. Check: 99-hifi-tv-playback.js.
+  - *Jamfin in the TV card* (1.9.0, jam-jamfin retired): while Jamfin plays or pauses on the TV, jam-tv shows Jamfin's poster,
+    chapter, title, time and end time, chapter / play-pause / chapter keys and Skip intro / credits; the Remote / Source row
+    stays as without Jamfin. What's playing is the way in: the poster + words are one button ("Arrival: open now playing",
+    44px at least, a focus ring) that opens the TV pop-up, which starts with the scrubber and the Chapter / Audio / Subtitles
+    pickers (in place). The kiosk sheet shows the same block in its left column. Check: 99-hifi-tv-jamfin.js.
   - *The house's pop-ups*: jam-house's inside and outside halves (the kiosk facts line's two parts) are buttons: indoor
     climate (readouts, rooms with 24 h sparklines on one shared scale per measure, the house's 24 h graphs as jam-graph in ink)
     and the forecast (now, details, the next days with low-high bars on one scale, today's temperature marked, the source as a
