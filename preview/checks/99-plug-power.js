@@ -171,7 +171,7 @@ module.exports = async (page, check) => {
   check(lh.rows.join(" | ") === "On · 420 W | Offline | On · plug | On · plug", `plug: switch-list kickers (${lh.rows.join(" | ")})`);
   check(lh.more === "switch.pp_lamp" && lh.listPop && lh.listPop.title === "Server/PC/3D Printer" && lh.listPop.hero === "420 W",
     `plug: a switch-list row with power opens the plug pop-up, one without = more-info (${lh.more} / ${lh.listPop && lh.listPop.title})`);
-  check(lh.asub === "Running · normal · 240 W" && lh.wb && lh.wb.text === "240 W" && lh.humPop && lh.humPop.title === "Dehumidifier" && lh.humPop.kick === "Plug · Bedroom" &&
+  check(lh.asub === "Running · Normal · 240 W" && lh.wb && lh.wb.text === "240 W" && lh.humPop && lh.humPop.title === "Dehumidifier" && lh.humPop.kick === "Plug · Bedroom" &&
     lh.humPop.hero === "240 W" && !lh.humMore, `plug: humidifier power_entity " · 240 W", the watts open its plug (${lh.asub} / ${lh.humPop && lh.humPop.title})`);
 
   // ---------- shots ----------

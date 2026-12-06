@@ -266,8 +266,11 @@
       e.preventDefault(); e.stopPropagation();
       show(v, true);
       // keys: the value shows at once; the call goes 250 ms after the last press (one call per burst)
-      clearTimeout(kt); kt = setTimeout(() => { if (cur !== sent) { sent = cur; (o.commit || o.live)(cur); } }, 250);
+      clearTimeout(kt); kt = setTimeout(() => { kt = null; if (cur !== sent) { sent = cur; (o.commit || o.live)(cur); } }, 250);
     });
+    // 1.9.1: a live value from outside (the Jamfin tick): shown and taken as the value, so the keys step from it; never
+    // under a drag or a pending key burst
+    f.jamSet = v => { if (f.dataset.drag || kt) return; show(v); sent = cur; };
     return f;
   }
   /* A card's state update while its fader is held waits for the release (cmRedraw then draws the latest state). */
@@ -570,7 +573,7 @@
      colour 1). The strip preview: 44 LED dots, each one flat colour, the stops mixed in linear RGB the way the Blend palette
      spreads them; it shimmers gently while a moving effect runs (none with reduced motion). 1.7.0: while the Huey add-on
      streams the strip's real LEDs (jam-light _wlLive*), the dots show them and LIVE shows beside the Gradient label. ---------- */
-  const WL_LEDS = 44, WL_HOLD = 2500;
+  const WL_LEDS = 44, WL_HOLD = 2500, WL_PICK = 1500;
   const WL_BLENDS = ["* Color Gradient", "* Colors 1&2", "* Colors Only", "* Color 1"];
   const WL_BLEND_IDX = {"* Color 1": 2, "* Colors 1&2": 3, "* Color Gradient": 4, "* Colors Only": 5}; // WLED's own order, without a palette select
   const WL_FAVS = ["Solid", "Breathe", "Colorloop", "Rainbow", "Fire 2012", "Twinkle", "Aurora"];
@@ -670,7 +673,7 @@
       more.setAttribute("aria-expanded", String(!!card._wlMore));
     }
     if (!wl.hasCmd) {
-      box.append(ce("span", "note wnote", "Gradients need the WLED command in Home Assistant"));
+      box.append(ce("span", "note wnote", "Gradients need WLED's JSON API — update WLED to 0.14 or newer"));
       if (more) { const bh = ce("div", "bh wbh"); bh.append(ce("span"), more); box.append(bh); }
     } else {
       const col = card._wlStops(), blend = WL_BLENDS.includes(now.pal) ? now.pal : "* Color Gradient";
@@ -678,11 +681,15 @@
       const strip = wlStrip(col, blend, moving, !on);
       // 1.7.0: the live frame (card._wlLiveLeds) stands in for the still preview while frames arrive; the card repaints
       // through _wlLiveDraw on each frame, no redraw of the pop-up
+      // 1.9.1: no live frame while a stop is dragged and for WL_PICK ms after the last send (the frames lag the sends and are
+      // brightness-scaled, so they fought the colour being picked); the still preview then shows `shown` = the picker's work
+      let shown = col;
       const live = () => {
-        const hex = card._wlLiveLeds ? card._wlLiveLeds() : null;
-        if (hex) wlLivePaint(strip, hex);
-        else if (strip.classList.contains(C("wlv"))) { strip.classList.remove(C("wlv")); strip.classList.toggle(C("wmv"), moving); strip.classList.toggle(C("woff"), !on); for (const d of strip.children) d.classList.remove(C("wl0")); wlRepaint(strip, col, blend); }
-        liveEl.classList.toggle(C("wlon"), !!hex);
+        const hex = card._wlLiveLeds ? card._wlLiveLeds() : null, hd = card._wlHeld;
+        const picking = !!card._cmDrag || !!(hd && Date.now() - hd.t < WL_PICK);
+        if (hex && !picking) wlLivePaint(strip, hex);
+        else if (strip.classList.contains(C("wlv"))) { strip.classList.remove(C("wlv")); strip.classList.toggle(C("wmv"), moving); strip.classList.toggle(C("woff"), !on); for (const d of strip.children) d.classList.remove(C("wl0")); wlRepaint(strip, shown, blend); }
+        liveEl.classList.toggle(C("wlon"), !!hex && !picking);
       };
       card._wlLiveDraw = live;
       live();
@@ -703,7 +710,8 @@
         // then the whites and your colours (one tap = one call)
         const pk = ce("div", "wpk"); pk.setAttribute("role", "group"); pk.setAttribute("aria-label", `Colour ${si + 1}`);
         const [h0] = hueOf(col[si]), work = col.map(x => x.slice());
-        const show = rgb => { work[si] = rgb; sws[si].style.setProperty("--c", rgbCss(rgb)); wlRepaint(strip, work, blend); };
+        shown = work;
+        const show = rgb => { work[si] = rgb; sws[si].style.setProperty("--c", rgbCss(rgb)); live(); wlRepaint(strip, work, blend); };
         const sendWork = () => sendCol(work.map(x => x.slice()));
         let r = null;
         r = toneRow("Hue", fader({card, orient: "h", cls: "tone", key: "wl:hue", value: h0, max: 360, step: 1, page: 10, thumb: 18,
@@ -734,7 +742,7 @@
       // Echo's 601px)
       const bh = ce("div", "bh wbh"), full = !!(more && card._wlMore);
       bh.append(lab(full ? "All palettes" : "Blend"));
-      if (now.custom && !full) bh.append(ce("span", "note wcus", "Custom gradient from another app")); // 1.6.1: no Blend key pressed (1.6.2: also frozen)
+      if (now.custom && !full) bh.append(ce("span", "note wcus", "Gradient set by another app — pick colours to take over")); // 1.6.1: no Blend key pressed (1.6.2: also frozen)
       bh.append(more || ce("span"));
       if (!(kio && pk0(si))) box.append(bh);
       if (!full && !(kio && pk0(si))) box.append(bl);
@@ -869,7 +877,7 @@
         const k = key("", null, () => pick({rgb_color: rgb.slice(0, 3)}), {aria: "Your colour " + (i + 1), key: "y" + i, pressed: !!rgbCur && Math.hypot(...rgbCur.map((v, j) => v - (fullRgb(rgb) || rgb)[j])) < 20});
         k.prepend(sw); yc.append(k);
       });
-      const save = key("Save this", "plus", () => { if (rgbCur) { card._saveColor(rgbCur); fillPop(card); } }, {key: "save", disabled: !rgbCur}); // the colour the selection shows
+      const save = key("Save this", "plus", () => { if (rgbCur) { card._saveColor(rgbCur); fillPop(card); } }, {key: "save", disabled: !rgbCur, aria: "Save this"}); // aria: a short screen shows the + only (1.9.1) // the colour the selection shows
       yc.append(save);
       ycEl = aim(yc);
     }
@@ -1080,7 +1088,7 @@
     const face = ce("div", "afc"), ro = ce("div", "ro");
     ro.append(seg7(v.room == null ? "--" : String(v.room).slice(-3).padStart(2, " "), v.room == null ? "Room humidity unknown" : `Room ${v.room} %`), ce("span", "u", "Room %"));
     const nm = ce("div", "an"); nm.append(ce("span", "aname", name));
-    const sub = ce("span", "asub" + (bad ? " al" : ""), bad ? OFFLINE : !on ? "Off" : "Running" + (v.mode ? " · " + lc(v.mode) : ""));
+    const sub = ce("span", "asub" + (bad ? " al" : ""), bad ? OFFLINE : !on ? "Off" : "Running" + (v.mode ? " · " + v.mode : ""));
     nm.append(sub);
     asButton(nm, () => moreInfo(card, c.entity)); nm.setAttribute("aria-label", `${name}: details`);
     if (v.watts) { // power_entity (1.5.0): " · 240 W"; the watts open the plug pop-up of the switch it is measured by
@@ -1270,7 +1278,7 @@
     P.live = P.live.slice(i);
     const pts = P.live.map(([t, v]) => [Math.max(t, t0), v]);
     if (pts.length && pts[pts.length - 1][0] < now) pts.push([now, pts[pts.length - 1][1]]);
-    const W = Math.max(120, Math.round(box.clientWidth || 300)), H = 44, hi = Math.max(1, ...pts.map(p => p[1])) * 1.15;
+    const W = Math.max(120, Math.round(box.clientWidth || 300)), H = Math.max(20, Math.round(box.clientHeight || 44)), hi = Math.max(1, ...pts.map(p => p[1])) * 1.15;
     const x = t => ((t - t0) / 120e3) * (W - 6) + 1, y = v => H - 3 - (v / hi) * (H - 8);
     const svg = sv("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img"});
     const vals = pts.map(p => p[1]);
@@ -1341,7 +1349,7 @@
     if (!mem || !mem.pts) { wrap.append(ce("span", "plnd", "Loading…")); return; }
     const pts = mem.pts, ok = pts.filter(p => p[1] !== null);
     if (!ok.length) { wrap.append(ce("span", "plnd", "No power readings in this range.")); return; }
-    const W = Math.max(200, Math.round(wrap.clientWidth || 380)), H = Math.max(120, Math.round(wrap.clientHeight || 150)), top = 18, base = H - 2;
+    const W = Math.max(200, Math.round(wrap.clientWidth || 380)), H = Math.max(64, Math.round(wrap.clientHeight || 150)), top = 18, base = H - 2;
     const sum = mem.sum || plugSummary(pts), step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000].find(s => s * 2 >= sum.hi) || Math.ceil(sum.hi / 2);
     const hi = Math.max(step * 2, 1), x = t => ((t - mem.t0) / (mem.t1 - mem.t0)) * (W - 8) + 4, y = v => base - (Math.max(0, v) / hi) * (base - top);
     const svg = sv("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img",
@@ -2890,6 +2898,7 @@
 .c-k[aria-pressed=true]{background:var(--ckey2);border-color:var(--cink)}
 .c-k.c-or{background:var(--cor);border-color:var(--cor);color:#1a1206}
 .c-k.c-red{background:var(--calert);border-color:var(--calert);color:#1c0804}
+.pop .body .c-k.c-or:not(:disabled){color:#1a1206}.pop .body .c-k.c-red:not(:disabled){color:#1c0804} /* 1.9.1: beats .pop .body button{color:inherit} (Night's Pause key read 2:1) */
 .c-k:disabled{cursor:default;color:var(--cdim)}
 .c-k.c-dash{background:transparent;border-style:dashed;color:var(--cdim)}
 .c-k .c-ic{width:16px;height:16px}
@@ -3454,6 +3463,59 @@ div.c-rd{cursor:default}
   .pop.c-lpop.c-wled:not(.c-kio) .sheet > .face{height:calc(100vh - 12px);height:calc(100dvh - 12px - env(safe-area-inset-top,0px))}
   /* a stop's picker stands in for Blend while it is open (as on the kiosk), so the Colour tab still fits */
   .pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbh,.pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbl{display:none}
+}
+/* 1.9.1, the user's rule: every light pop-up and the plug pop-up show whole, without scrolling, on every phone (320x568
+   up), a tablet and a laptop. A stop's picker stands in for the Presets at every width (its whites and your colours are
+   the Presets' colour row); a pop-up may use the laptop's height; below 720px high everything tightens: gaps, the strip
+   preview, the picker, "Save this" = its + key (the name stays its aria-label), WLED's Presets keep the WLED presets (the
+   colour row is in each stop's picker and Single colour), the effect grid is one row that scrolls sideways with an edge
+   fade; the plug's numbers, live line and chart get shorter. Text stays >= 12px, targets >= 44px. */
+.pop.c-lpop:not(.c-kio) .body:has(.c-wpk) > .c-prs{display:none}
+@media (min-width:601px){.pop.c-lpop:not(.c-kio) .sheet > .face,.pop.c-plg:not(.c-kio) .sheet > .face{max-height:calc(100vh - 40px)}}
+@media (min-width:601px) and (max-height:900px){.pop.c-plg:not(.c-kio) .c-plch{height:120px}}
+@media (max-width:600px){
+  .pop.c-plg:not(.c-kio) .sheet > .face{--p-t:12px;--p-b:14px;gap:10px;max-height:calc(100vh - 12px);max-height:calc(100dvh - 12px - env(safe-area-inset-top,0px))}
+  .pop.c-plg:not(.c-kio) .body{gap:10px}
+  .pop.c-plg:not(.c-kio) .c-plch{height:96px}
+  /* Power now: the label and the number on the left, the live line beside them */
+  .pop.c-plg:not(.c-kio) .c-plh{grid-template-columns:auto minmax(0,1fr);column-gap:14px;align-items:end;padding:12px 14px 10px}
+  .pop.c-plg:not(.c-kio) .c-plh > .c-lab{grid-column:1;grid-row:1}
+  .pop.c-plg:not(.c-kio) .c-plh > .c-plv{grid-column:1;grid-row:2;font-size:48px}
+  .pop.c-plg:not(.c-kio) .c-plh > .c-pll{grid-column:2;grid-row:1 / span 2;margin:0;align-self:end}
+  .pop.c-plg:not(.c-kio) .c-plh > .c-pln{grid-column:1 / -1}
+  .pop.c-plg:not(.c-kio) .c-plh .c-pll .c-lab{white-space:normal}
+  .pop.c-plg:not(.c-kio) .c-plsk{height:32px}
+  .pop.c-plg:not(.c-kio) .c-plt{padding:8px 10px}
+}
+@media (max-width:340px){.pop.c-plg:not(.c-kio) .c-plmm{font-size:13px;gap:2px 10px}}
+@media (max-height:719px){
+  .pop.c-lpop:not(.c-kio) .sheet > .face,.pop.c-plg:not(.c-kio) .sheet > .face{--p-t:10px;--p-b:10px;gap:8px}
+  .pop.c-lpop:not(.c-kio) .body{gap:6px}
+  .pop.c-plg:not(.c-kio) .body{gap:8px}
+  /* Brightness: its label beside the track; Colour: Hue and Saturation say it (the heading row goes) */
+  .pop.c-lpop:not(.c-kio) .c-blk:has(> .c-lab:first-child + .c-hf:last-child){grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:12px}
+  .pop.c-lpop:not(.c-kio) .c-blk:not(.c-wone):has(> .c-tones.c-hsr) > .c-bh{display:none}
+  .pop.c-lpop:not(.c-kio) .c-blk{gap:4px}
+  .pop.c-lpop:not(.c-kio) .c-prs{gap:6px}
+  .pop.c-lpop:not(.c-kio) .c-msl{gap:6px}
+  .pop.c-lpop:not(.c-kio) .c-tones.c-hsr{gap:4px 12px}
+  .pop.c-lpop:not(.c-kio) .c-prow > .c-yc .c-k[data-key=save]{width:44px;padding:0}
+  .pop.c-lpop:not(.c-kio) .c-prow > .c-yc .c-k[data-key=save] .kl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .pop.c-lpop.c-wled:not(.c-kio) .c-prs > .c-prow{display:none}
+  .pop.c-lpop.c-wled:not(.c-kio) .c-wls{padding:5px 10px}
+  .pop.c-lpop.c-wled:not(.c-kio) .c-wpk{padding:8px 10px 10px;gap:4px}
+  .pop.c-lpop.c-wled:not(.c-kio) .c-wpk .c-wsws{margin-top:4px}
+  .pop.c-lpop.c-wled:not(.c-kio) .c-wan > .c-wfx{flex:none;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:128px;grid-template-rows:44px;
+    overflow-x:auto;overflow-y:hidden;min-height:0;max-height:none;scroll-padding-inline:2px;
+    -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+  .pop.c-plg:not(.c-kio) .c-plh{padding:10px 14px 8px;gap:2px 14px}
+  .pop.c-plg:not(.c-kio) .c-plh > .c-plv{font-size:40px}
+  .pop.c-plg:not(.c-kio) .c-plsk{height:24px}
+  .pop.c-plg:not(.c-kio) .c-plhist{padding:10px 14px;gap:6px}
+  .pop.c-plg:not(.c-kio) .c-plch{height:72px}
+  .pop.c-plg:not(.c-kio) .c-plmm{padding-top:6px;gap:2px 12px}
+  .pop.c-plg:not(.c-kio) .c-plst{gap:6px}
+  .pop.c-plg:not(.c-kio) .c-plt{padding:6px 10px;gap:2px}
 }
 .pop.c-cmp.c-kio.c-rem .sheet{max-width:600px}
 .pop.c-kio .t .kick{font-size:15px}.pop.c-kio .t h2{font-size:30px;line-height:1.1}

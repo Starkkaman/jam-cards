@@ -15,18 +15,18 @@
 //   - readback (1.6.1, sensor.wl_strip_segment "TV strip segment", window.__jamWledSeg): found by its shape + friendly name
 //     (config segment_entity wins, a strip without one has none); the stop keys and the preview show its col, not this
 //     browser's localStorage (offline sensor: localStorage again); the pressed Blend key follows its pal; pal 200 = the
-//     quiet "Custom gradient from another app" and no Blend key pressed; fx 115 = "Animation running: Blends" in the
+//     quiet "Gradient set by another app — pick colours to take over" and no Blend key pressed; fx 115 = "Animation running: Blends" in the
 //     Gradient heading (one line) + the shimmer; a Blend tap sends fx 65 and the line goes at once; one
 //     homeassistant.update_entity on the sensor ~500 ms after a send; both lines fit a 360x720 phone and the kiosk;
 //   - frozen (1.6.2, __jamWledSeg.frozen: frz true, another app painted the LEDs): every gradient / Blend send carries
-//     frz: false (STILL); the Colour tab shows "Custom gradient from another app", no Blend key pressed, no "Animation
+//     frz: false (STILL); the Colour tab shows "Gradient set by another app — pick colours to take over", no Blend key pressed, no "Animation
 //     running", the stops the segment's col; an effect / palette / preset picked while frozen = its HA call, then one
 //     {seg: [{id: 0, frz: false}]} through the command (not frozen: the HA call only);
 //   - Animation: search, Favourites (only names in effect_list), the effect grid (Solid first, the running effect pressed,
 //     2-3 columns, it fills the height left and scrolls inside), an effect = light.turn_on {entity_id, effect}; Speed / Intensity =
 //     number.set_value; the search filters the grid in place;
-//   - without the command service (or a `wled_command` HA lacks): no gradient editor, one quiet line "Gradients need the WLED
-//     command in Home Assistant"; a `wled_command` HA has gets the call;
+//   - without the command service (or a `wled_command` HA lacks): no gradient editor, one quiet line "Gradients need WLED's
+//     JSON API — update WLED to 0.14 or newer" (1.9.1); a `wled_command` HA has gets the call;
 //   - motion: the strip shimmers while a moving effect runs, never for Solid or with reduced motion;
 //   - text >= 15 / 13 / 12 px, every key >= 44px; the kiosk pop-up at 961x601: two columns (Gradient left, Animation right),
 //     neither the page nor the pop-up body scrolls, the effect grid scrolls inside its block, also with the stop picker or
@@ -270,8 +270,8 @@ module.exports = async (page, check) => {
   await setSeg(page, {...SEG.still, col: SEGC, pal: 200});
   v = await view(page);
   let nt = await notes();
-  check(nt.cus && nt.cus.t === "Custom gradient from another app" && nt.cus.fs >= 13 && !nt.cus.out && !/\*/.test(v.blend) && v.blend.split(",").length === 4 && !nt.run,
-    `wled readback: a custom palette (pal 200) -> the quiet "Custom gradient from another app", no Blend key pressed (${j({nt, b: v.blend})})`);
+  check(nt.cus && nt.cus.t === "Gradient set by another app — pick colours to take over" && nt.cus.fs >= 13 && !nt.cus.out && !/\*/.test(v.blend) && v.blend.split(",").length === 4 && !nt.run,
+    `wled readback: a custom palette (pal 200) -> the quiet "Gradient set by another app — pick colours to take over", no Blend key pressed (${j({nt, b: v.blend})})`);
   await setSeg(page, null);
   sws = await swc();
   check(j(sws) === j(ls.map(x => rgbS(x))) || j(sws.slice(1)) === j(ls.slice(1).map(x => rgbS(x))),
@@ -308,9 +308,9 @@ module.exports = async (page, check) => {
   v = await view(page);
   nt = await notes();
   sws = await swc();
-  check(nt.cus && nt.cus.t === "Custom gradient from another app" && !nt.cus.out && !/\*/.test(v.blend) && v.blend.split(",").length === 4 && !nt.run &&
+  check(nt.cus && nt.cus.t === "Gradient set by another app — pick colours to take over" && !nt.cus.out && !/\*/.test(v.blend) && v.blend.split(",").length === 4 && !nt.run &&
     j(sws) === j(SEG.frozen.col.map(x => rgbS(x.slice(0, 3)))),
-    `wled frozen: frz true -> "Custom gradient from another app", no Blend key pressed, no "Animation running", the stops the segment's col (${j({nt, b: v.blend, sws})})`);
+    `wled frozen: frz true -> "Gradient set by another app — pick colours to take over", no Blend key pressed, no "Animation running", the stops the segment's col (${j({nt, b: v.blend, sws})})`);
   c = await act(() => click(page, '[data-key="wl:b4"]'));
   p0 = c[0] && pay(c[0]);
   check(c.length === 1 && c[0].service === "wled_json" && p0 && p0.seg[0].frz === false && p0.seg[0].fx === 65 && p0.seg[0].pal === 4,
@@ -377,7 +377,7 @@ module.exports = async (page, check) => {
   check(await open(page, W), "wled: the pop-up opens without rest_command.wled_json");
   v = await view(page);
   c = await act(() => click(page, '[data-key="wl:b4"]'));
-  check(v.note && v.note[0] === "Gradients need the WLED command in Home Assistant" && v.note[1] >= 13 && v.note[2] && !v.dots && !v.stops.length && !v.blend && v.more && !c.length &&
+  check(v.note && v.note[0] === "Gradients need WLED's JSON API — update WLED to 0.14 or newer" && v.note[1] >= 13 && v.note[2] && !v.dots && !v.stops.length && !v.blend && v.more && !c.length &&
     v.blocks === "Brightness,Presets,Gradient,Single colour",
     `wled: no command service -> no strip, stops or Blend; one quiet line; More palettes stays (${j({note: v.note, d: v.dots, more: v.more})})`);
   await page.evaluate(() => { window.__hass.services.rest_command = window.__wlSaved; window.__hass.services.script = {...window.__hass.services.script, my_wled: {}}; });

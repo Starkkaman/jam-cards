@@ -22,14 +22,26 @@ module.exports = async (page, check) => {
   const errs = [], onErr = e => errs.push(e.message);
   const LOG = !!process.env.JAM_FIT_LOG;
   const j = x => JSON.stringify(x);
-  const PHONES = [["Galaxy A32", 360, 720], ["S21+", 384, 780], ["iPhone 13", 390, 763], ["iPhone 14 Pro", 393, 780], ["Pixel 9a", 411, 840], ["iPhone 16 Pro Max", 440, 880]];
+  // 1.9.1 (the user's rule: every light pop-up shows fully without scrolling on every phone): also 320x568 (Night + Day),
+  // 390x844, 412x915, a tablet (768x1024) and a laptop (1280x800); the stop picker open and the plug pop-up are cases too
+  const PHONES = [["iPhone SE 1", 320, 568], ["iPhone SE 1 Day", 320, 568, "light"], ["Galaxy A32", 360, 720], ["S21+", 384, 780], ["iPhone 13", 390, 763], ["iPhone 14", 390, 844], ["iPhone 14 Pro", 393, 780],
+    ["Pixel 9a", 411, 840], ["Pixel 7 Pro", 412, 915], ["iPhone 16 Pro Max", 440, 880], ["tablet", 768, 1024], ["laptop", 1280, 800]];
   const W = "light.wl_strip", PE = {preset_entity: "select.wl_strip_preset"};
   const CASES = [["group", "light.gs_sconces", {}, null], ["single", "light.gs_lamp", {}, null], ["wled colour", W, {}, "colour"], ["wled animation", W, {}, "anim"],
     ["wled+preset colour", W, PE, "colour"], ["wled+preset animation", W, PE, "anim"], ["wled single colour", W, {}, "one"], ["wled+preset single colour", W, PE, "one"], ["ct only", "light.kitchen_lamp", {}, null],
-    ["brightness only", "light.garage", {}, null], ["on/off", "light.gs_onoff", {}, null]];
+    ["brightness only", "light.garage", {}, null], ["on/off", "light.gs_onoff", {}, null],
+    ["wled stop picker", W, {}, "stop"], ["wled+preset stop picker", W, PE, "stop"], ["plug", null, {}, "plug"]];
   const open = (p, entity, extra) => p.evaluate(async ([entity, extra]) => {
     for (const s of [...document.querySelectorAll(".jam-sheet-host")].reverse()) window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
     await new Promise(r => setTimeout(r, 200));
+    if (!entity) { // the plug pop-up: the page's own 3D printer plug tile
+      const t = [...document.querySelectorAll("#view jam-tile")].find(x => x._config && x._config.entity === "switch.pp_server_pc_3d_printer"), b = t && t.shadowRoot.querySelector("button.c-pn");
+      if (!b) return false;
+      b.click(); await new Promise(r => setTimeout(r, 700));
+      const hs = [...document.querySelectorAll(".jam-sheet-host")];
+      window.__lf = {card: window.__lf && window.__lf.card, extra: window.__lf && window.__lf.extra, sr: hs[hs.length - 1].shadowRoot};
+      return true;
+    }
     let e = window.__lf && window.__lf.card;
     if (!e || e._config.entity !== entity || JSON.stringify(extra) !== window.__lf.extra) {
       if (e) e.remove();
@@ -77,25 +89,42 @@ module.exports = async (page, check) => {
       bri: bri ? {h: Math.round(R(bri).height * 10) / 10, hit: Math.round(hit(bri)), capW: Math.round(R(cap).width), num: parseFloat(cs(num).fontSize)} : null,
       tones, small, tiny, wide: wide.slice(0, 4), tabs,
       blocks: [...sr.querySelectorAll(".body .c-blk")].filter(b => !b.parentElement.closest(".c-blk")).map(labOf).filter(Boolean).join(","),
-      grid: grid ? {h: Math.round(grid.clientHeight), scroll: grid.scrollHeight > grid.clientHeight + 2, ov: cs(grid).overflowY} : null,
+      grid: grid ? {h: Math.round(grid.clientHeight), scroll: grid.scrollHeight > grid.clientHeight + 2, ov: cs(grid).overflowY, ovx: cs(grid).overflowX, hs: grid.scrollWidth > grid.clientWidth + 2,
+        fade: (cs(grid).maskImage || cs(grid).webkitMaskImage || "none") !== "none"} : null,
+      pick: !!q(".c-wpk"),
       search: !!q(".c-wq"), speed: !!q('[data-key="wl:speed"]'), stops, folded: !!q(".c-wgc") && !q(".c-wst") && !q(".c-wbl"),
       one: (q('[data-key="wl:one"]') || {getAttribute: () => null}).getAttribute("aria-expanded")};
   });
   const browser = page.context().browser();
-  for (const [phone, w, h] of PHONES) {
+  for (const [phone, w, h, mode] of PHONES) {
     const p = await browser.newPage({viewport: {width: w, height: h}});
     p.on("pageerror", onErr);
-    await p.goto(page.url()); await p.waitForFunction(() => window.__ready); await p.waitForTimeout(500);
+    const u = new URL(page.url()); if (mode) u.searchParams.set("mode", mode);
+    await p.goto(u.href); await p.waitForFunction(() => window.__ready); await p.waitForTimeout(500);
     for (const [name, entity, extra, tb] of CASES) {
       const at = `light fit ${phone} ${w}x${h} ${name}`;
       if (!(await open(p, entity, extra))) { check(false, `${at}: the pop-up opens`); continue; }
       if (tb === "anim" && !(await tab(p, "anim"))) { check(false, `${at}: the Animation key exists`); continue; }
       if (tb === "one") await p.evaluate(async () => { window.__lf.sr.querySelector('[data-key="wl:one"]').click(); await new Promise(r => setTimeout(r, 250)); });
+      if (tb === "stop") await p.evaluate(async () => { window.__lf.sr.querySelector('[data-key="wl:stop0"]').click(); await new Promise(r => setTimeout(r, 250)); });
       const v = await view(p);
       if (LOG) console.log(`${at}: content ${v.content}, body ${v.bodyScroll} / client ${v.bodyClient} / available ${v.avail}, head ${v.head}${v.grid ? ", grid " + v.grid.h : ""} | ${v.blocks}`);
-      check(v.bodyScroll <= v.bodyClient + 1 && v.onScreen && v.head <= 120,
+      const phoneW = w <= 600;
+      if (tb === "plug") {
+        check(v.bodyScroll <= v.bodyClient + 1 && v.onScreen, `${at}: the plug pop-up does not scroll (${v.bodyScroll} vs ${v.bodyClient}), the face is on screen (${v.onScreen})`);
+        check(v.hScroll <= 1 && !v.wide.length && !v.tiny.length && !v.small.length, `${at}: no horizontal overflow, text >= 12px, targets >= 44px (${j({h: v.hScroll, wide: v.wide, tiny: v.tiny.slice(0, 4), small: v.small.slice(0, 4)})})`);
+        continue;
+      }
+      if (tb === "stop") {
+        check(v.pick && v.bodyScroll <= v.bodyClient + 1 && v.onScreen, `${at}: the stop picker open does not scroll (${v.bodyScroll} vs ${v.bodyClient}, picker ${v.pick}), the face is on screen (${v.onScreen})`);
+        check(v.hScroll <= 1 && !v.wide.length && !v.tiny.length && !v.small.length && v.tones.every(x => Math.abs(x - 36) <= 1),
+          `${at}: stop picker: no horizontal overflow, text >= 12px, targets >= 44px, the Hue track 36px (${j({h: v.hScroll, wide: v.wide, tiny: v.tiny.slice(0, 4), small: v.small.slice(0, 4), t: v.tones})})`);
+        continue;
+      }
+      check(v.bodyScroll <= v.bodyClient + 1 && v.onScreen && (!phoneW || v.head <= 120),
         `${at}: the body does not scroll (${v.bodyScroll} vs ${v.bodyClient}, available ${v.avail}), the face is on screen (${v.onScreen}), head ${v.head} <= 120`);
-      check(v.hScroll <= 1 && v.pageW <= 1 && !v.wide.length, `${at}: no horizontal overflow (${j({body: v.hScroll, page: v.pageW, wide: v.wide})})`);
+      // the page under the pop-up: the preview page itself is 348px wide (jam-hero / .sec), so at 320 only the pop-up counts
+      check(v.hScroll <= 1 && (w < 348 || v.pageW <= 1) && !v.wide.length, `${at}: no horizontal overflow (${j({body: v.hScroll, page: v.pageW, wide: v.wide})})`);
       check(!v.timer, `${at}: no "Turn off in"`);
       if (name !== "on/off") {
         check(!!v.bri && Math.abs(v.bri.h - 36) <= 1 && v.bri.hit >= 44 && v.bri.capW >= 44 && v.bri.num >= 15,
@@ -112,7 +141,9 @@ module.exports = async (page, check) => {
         check(v.tabs.length === 2 && v.tabs[0][0] === "Colour" && v.tabs[1][0] === "Animation" && v.tabs.every(x => x[2] >= 44) &&
           v.tabs[0][1] === String(!anim) && v.tabs[1][1] === String(anim),
           `${at}: the Colour | Animation switch, ${anim ? "Animation" : "Colour"} pressed (${j(v.tabs)})`);
-        if (anim) check(v.blocks === "Brightness,Animation" && v.search && v.speed && v.grid && v.grid.scroll && v.grid.ov === "auto" && v.grid.h >= 150,
+        if (anim && h < 720) check(v.blocks === "Brightness,Animation" && v.search && v.speed && v.grid && v.grid.hs && v.grid.ovx === "auto" && v.grid.fade && v.grid.h >= 44,
+          `${at}: Animation below 720px: the effect grid is a horizontal scroller with an edge fade (${j({b: v.blocks, g: v.grid})})`);
+        else if (anim) check(v.blocks === "Brightness,Animation" && v.search && v.speed && v.grid && v.grid.scroll && v.grid.ov === "auto" && v.grid.h >= 150,
           `${at}: Animation = Brightness, then the effects (no Presets); the grid >= 150px (3 rows) scrolls inside itself (${j({b: v.blocks, g: v.grid})})`);
         else check(v.blocks === "Brightness,Presets,Gradient,Single colour" && !v.search, `${at}: Colour = Brightness, then Presets, Gradient, Single colour (${v.blocks})`);
         if (tb === "colour") check(v.stops.length === 3 && v.stops.every((x, i) => x[0] === `Colour ${i + 1}` && x[1] === String(i + 1) && x[2] && x[3]) && v.one === "false" && !v.folded,

@@ -111,6 +111,9 @@ function JamTvJamfin(Base) {
         const t = Date.parse(a.media_position_updated_at);
         if (isFinite(t)) pos += Math.max(0, (Date.now() - t) / 1000);
       }
+      // 1.9.1: a seek holds the sent position (moving on while playing) until HA reports a new position, at most 3 s
+      const sk = this._jfSk;
+      if (sk && sk.id === id && Date.now() - sk.t < 3000 && sk.at === `${a.media_position}|${a.media_position_updated_at}`) pos = sk.pos + (playing ? (Date.now() - sk.t) / 1000 : 0);
       if (pos != null && dur) pos = Math.min(dur, Math.max(0, pos));
       const live = s => s && !UNAVAILABLE.has(s.state) && s.state !== "none";
       const ch = this._jfS("chapter"), chA = (ch && ch.attributes) || {}, chs = this._jfS("chapter_select");
@@ -183,7 +186,8 @@ function JamTvJamfin(Base) {
     jfPlayPause(node) { return this._jfMp("media_play_pause", null, node); }
     /* jamfin.seek with the config entry (none: media_player.media_seek). */
     jfSeek(pos, node) {
-      const p = Math.max(0, Math.round(Number(pos) || 0)), entry = this._jfEntry();
+      const p = Math.max(0, Math.round(Number(pos) || 0)), entry = this._jfEntry(), id = this._jfId(), mp = id ? stateObj(this._hass, id) : null, a = (mp && mp.attributes) || {};
+      this._jfSk = {id, pos: p, t: Date.now(), at: `${a.media_position}|${a.media_position_updated_at}`}; // held by _jfNow (1.9.1)
       return entry ? this._jfCall("jamfin", "seek", {config_entry_id: entry, position: p}, node, "Couldn't seek") : this._jfMp("media_seek", {seek_position: p}, node);
     }
     /* k: audio / subtitles / chapter_select. */

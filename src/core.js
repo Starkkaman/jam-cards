@@ -1279,6 +1279,33 @@ function jamScrollLock(on) {
   if (on) { if (!JAM_LOCK.n++) { JAM_LOCK.was = de.style.overflow; de.style.overflow = "hidden"; } }
   else if (JAM_LOCK.n > 0 && !--JAM_LOCK.n) de.style.overflow = JAM_LOCK.was;
 }
+/* 1.9.1: the focus trap of an open sheet (it is aria-modal): Tab from the last control goes to the first, Shift+Tab from the
+   first (or the face itself) to the last, and focus that is somehow outside the sheet comes back in. The controls are
+   walked through the sheet's shadow root and the shadow roots of the cards in it, in tree order. */
+function jamTabbables(root) {
+  const out = [], sel = "button,[href],input,select,textarea,[tabindex]";
+  const walk = n => {
+    for (const c of n.children) {
+      if (c.inert || c.hidden) continue;
+      if (c.matches(sel) && c.tabIndex >= 0 && !c.disabled && c.getClientRects().length && getComputedStyle(c).visibility !== "hidden") out.push(c);
+      if (c.shadowRoot) walk(c.shadowRoot);
+      walk(c);
+    }
+  };
+  walk(root);
+  return out;
+}
+function jamTrapTab(e, holder, sr, face) {
+  const list = jamTabbables(sr).filter(n => n !== face);
+  if (!list.length) { e.preventDefault(); return; }
+  const a = deepActive(), inside = document.activeElement === holder, i = list.indexOf(a);
+  let to = null;
+  if (e.shiftKey) { if (!inside || i <= 0) to = list[list.length - 1]; }
+  else if (!inside || i === list.length - 1 || (i < 0 && a !== face)) to = list[0];
+  if (!to) return;
+  e.preventDefault();
+  try { to.focus({preventScroll: false}); } catch (err) { to.focus(); }
+}
 /* Opens a modal cut sheet (kind "sheet", top-right 18px; a bottom sheet on phones) over a full-screen ink veil, appended to
    document.body in its own shadow root (so a clipped ancestor, e.g. a jam-popup sheet, cannot clip it).
    opts: {from (element whose --jam-* theme tokens are copied), title, kicker, label (dialog name), accent (CSS colour for
@@ -1288,7 +1315,8 @@ function jamScrollLock(on) {
    covers the whole viewport, no outer padding, title in the accent, 64px CLOSE key; jam-kiosk), onClose()}.
    Child cards appended to `body` get the surface tokens one step up (--jam-slab = slab2, --jam-slab2 = slab3), so their
    faces and keys stay visible on the slab sheet face.
-   Close: CLOSE key, veil click, Esc (only the top sheet; the event does not reach a jam-popup below), back.
+   Close: CLOSE key, veil click, Esc (only the top sheet; the event does not reach a jam-popup below), back. Tab stays inside
+   the top sheet (1.9.1, jamTrapTab); focus goes back to the element that had it when the sheet opened.
    Returns {root, pop, face, body, close(), isOpen()}; fill `body` (textContent only for entity data). */
 function openSheet(opts = {}) {
   const o = opts, holder = el("div", "jam-sheet-host"), sr = holder.attachShadow({mode: "open"});
@@ -1328,7 +1356,9 @@ function openSheet(opts = {}) {
   let open = true, pushed = false;
   const prevFocus = deepActive(), snap = jamScrollSnap(o.from);
   const onKey = e => {
-    if (e.key !== "Escape" || SHEET_STACK[SHEET_STACK.length - 1] !== api) return;
+    if (SHEET_STACK[SHEET_STACK.length - 1] !== api) return;
+    if (e.key === "Tab") { jamTrapTab(e, holder, sr, face); return; }
+    if (e.key !== "Escape") return;
     e.preventDefault(); e.stopPropagation(); api.close();
   };
   const onPop = () => { if (!(history.state && history.state.jamSheet === id)) hide(true, true); };

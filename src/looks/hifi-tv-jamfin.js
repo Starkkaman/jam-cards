@@ -104,14 +104,14 @@ function hifiTvJamfin(P) {
       if (j.playing) (card._jfPopLive || (card._jfPopLive = [])).push(() => {
         if (sc.dataset.drag || !sc.isConnected) return;
         const q = card._jfNow(); if (!q || q.pos == null || !q.dur) return;
-        showAt(q.pos); sc.style.setProperty("--vn", String(Math.min(1, q.pos / q.dur)));
-        sc.setAttribute("aria-valuenow", String(Math.round(q.pos))); sc.setAttribute("aria-valuetext", jfFmt(q.pos));
+        showAt(q.pos); if (sc.jamSet) sc.jamSet(q.pos); // 1.9.1: the slider's own value, so the arrow keys step from here
       });
     }
     const rows = ce("div", kio ? "jfp3" : "jfrows");
     const row = (k, t, v) => {
       const b = ce("button", kio ? "jfp3k" : "jfrow"); b.type = "button"; b.dataset.key = "jf:pk:" + k; b.setAttribute("aria-label", `${t}: ${v}`); b.setAttribute("aria-haspopup", "listbox");
-      b.append(lab(t), span("jfrv", v));
+      const rv = span("jfrv", v); rv.title = v; // 1.9.1: a phone cuts the chapter name off
+      b.append(lab(t), rv);
       if (!kio) { const ch = span("chev", "›"); ch.setAttribute("aria-hidden", "true"); b.append(ch); }
       b.addEventListener("click", e => { e.stopPropagation(); o.open(k); });
       rows.append(b);

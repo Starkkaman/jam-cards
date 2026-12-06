@@ -37,7 +37,7 @@
    contrasts more (textOn); when neither reaches 4.5:1 the name and the number sit on ink label plates. Name 24px display,
    sub line 10px, big % 26px. 10px brightness strip along the bottom: track = deep shade of the face, fill = mid shade
    (shade() in core). Power corner (core powerCorner, 46px top-right triangle) in the mid shade of the face (off: slab2).
-   Group (attributes.entity_id): face = average of the members that are ON; sub "Group · N bulbs" (all on) or "K of N on";
+   Group (attributes.entity_id): face = average of the members that are ON; sub "Group · N lights" (all on) or "K of N on";
    vertical member bands, one per member, off members slab2, separated by ink gaps (3px on the block's left edge, 2px
    between bands): member_bands "full" = full height of the right edge
    (16px per bulb, min 46px, max 40 % of the card) with the power corner in ink on top; "corner" = a 46px block under
@@ -64,7 +64,7 @@
    as col / pal show as a gradient only under it (an effect picked in Animation goes through the light, no fx here).
    Readback (1.6.1): _wlSegId() / _wlSeg() = the segment sensor (segment_entity or found by shape + name) and its col, pal,
    fx; with one, the stops and the preview show its col (what was just sent held 2.5 s), the pressed Blend key its pal, a
-   custom palette (pal >= 72, another app's) a quiet "Custom gradient from another app", fx not 0 / 65 while on "Animation
+   custom palette (pal >= 72, another app's) a quiet "Gradient set by another app — pick colours to take over", fx not 0 / 65 while on "Animation
    running: <the light's effect, else effect N>" in the Gradient heading; each send calls homeassistant.update_entity on it
    once ~500 ms after the burst. Without one: the stops this browser last sent (localStorage), as before.
    Frozen (1.6.2): an app that paints the LEDs one by one (Huey) leaves segment 0 frozen (frz true; col / fx no longer drive
@@ -347,13 +347,13 @@ class JamLight extends JamBase {
     if (fx == null || pal == null) return null;
     return {id, col: col.length === 3 && col.every(Boolean) ? col : null, pal, fx, sx: n(a.sx), ix: n(a.ix), frz: a.frz === true || a.frz === "true" || a.frz === 1};
   }
-  /* The three gradient stops: what was just sent (2.5 s, until the strip reports it), else the segment sensor's col (the
+  /* The three gradient stops: what was just sent (1.9.1: until the segment sensor reports those colours, at most 6 s), else the segment sensor's col (the
      strip's real colours), else colour 1 = the light's own colour while it is on (else the one last sent), 2 and 3 = the
      ones this browser last sent (else the default). */
   _wlStops() {
     const c = this._config, s = stateObj(this._hass, c.entity), kept = wledStops()[c.entity], hd = this._wlHeld;
-    if (hd && Date.now() - hd.t < 2500) return hd.col.map(x => x.slice()); // what was just sent, until the light reports it
     const seg = this._wlSeg();
+    if (hd && Date.now() - hd.t < 6000 && !(seg && seg.col && JSON.stringify(seg.col) === JSON.stringify(hd.col))) return hd.col.map(x => x.slice()); // what was just sent, until the light reports it
     if (seg && seg.col) return seg.col.map(x => x.slice());
     const st = (Array.isArray(kept) ? kept : []).map(wledRgb), one = s && s.state === "on" ? wledRgb(s.attributes.rgb_color) : null;
     return [one || st[0] || WLED_STOPS_DEFAULT[0], st[1] || WLED_STOPS_DEFAULT[1], st[2] || WLED_STOPS_DEFAULT[2]].map(x => x.slice());
@@ -552,13 +552,13 @@ class JamLight extends JamBase {
     const on = this._selStates(s).filter(m => m && m.state === "on");
     return on.length ? Math.round(on.reduce((t, m) => t + lightPct(m), 0) / on.length) : 0;
   }
-  /* Sub line. card: "K of N on" while only some members are on; the pop-up kicker always says "Group · N bulbs". */
+  /* Sub line. card: "K of N on" while only some members are on; else "Group · N lights" (1.9.1: lights, as the pop-up says). */
   _sub(s, card) {
     const ids = this._memberIds(s);
     if (ids.length) {
       const k = ids.filter(id => { const m = stateObj(this._hass, id); return m && m.state === "on"; }).length;
       if (card && s.state === "on" && k > 0 && k < ids.length) return `${k} of ${ids.length} on`;
-      return `Group · ${ids.length} ${ids.length === 1 ? "bulb" : "bulbs"}`;
+      return `Group · ${ids.length} ${ids.length === 1 ? "light" : "lights"}`;
     }
     return this._config.preset_entity || this._wled() ? "WLED" : "";
   }

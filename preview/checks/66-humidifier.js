@@ -23,16 +23,16 @@ module.exports = async (page, check) => {
   const reddish = c => { const m = String(c).match(/\d+/g) || []; return +m[0] > 200 && +m[1] < 120 && +m[2] < 110; };
   check(r.length === 6, `humidifier: six cards on the preview (${r.length})`);
   const [A, B, C, D, E, F] = r;
-  check(A.name === "Bedroom dehumidifier" && A.word === "Running · dehumidify" && A.room === "Room 67 %" && A.mid === "Target 50%" && !A.cont && A.sw === "true",
+  check(A.name === "Bedroom dehumidifier" && A.word === "Running · Dehumidify" && A.room === "Room 67 %" && A.mid === "Target 50%" && !A.cont && A.sw === "true",
     `humidifier: running card reads room 67 %, target 50 %, On · Dehumidify (${A.word} / ${A.room} / ${A.mid})`);
   check(A.keys.join(",") === "Dehumidify*,Comfort,Continuous,Low*,Mid,High", `humidifier: mode names + fan Low active (${A.keys})`);
-  check(B.word === "Running · continuous" && B.mid === "Continuous" && B.cont && B.keys.join(",") === "Dehumidify,Comfort,Continuous*,Low,Mid*,High",
+  check(B.word === "Running · Continuous" && B.mid === "Continuous" && B.cont && B.keys.join(",") === "Dehumidify,Comfort,Continuous*,Low,Mid*,High",
     `humidifier: continuous (target 15 < min) = Continuous readout, dimmed control, only Continuous active (${B.mid} / ${B.keys})`);
-  check(C.keys.join(",") === "Normal,Comfort*,Continuous,Low,Mid,High*" && C.word === "Running · comfort", `humidifier: comfort, default title-case names, fan High (${C.keys})`);
+  check(C.keys.join(",") === "Normal,Comfort*,Continuous,Low,Mid,High*" && C.word === "Running · Comfort", `humidifier: comfort, default title-case names, fan High (${C.keys})`);
   check(!!D.tank && D.tank.text === "Tank full — empty it" && D.tank.h >= 44 && D.tank.svg && reddish(D.tank.bg) && D.border === D.tank.bg && !reddish(A.border),
     `humidifier: tank full = red band with a glyph + red edge (${JSON.stringify(D.tank)} border ${D.border})`);
   check(r.filter(x => x.tank).length === 1, "humidifier: tank band only while the tank sensor is on");
-  check(!!E.flt && E.flt.text === "Fault E3" && E.flt.fs >= 13 && !reddish(E.flt.bg), `humidifier: problem = smaller ochre band "Fault E3" (${JSON.stringify(E.flt)})`);
+  check(!!E.flt && E.flt.text === "Fault E3 — check the unit's manual" && E.flt.fs >= 13 && !reddish(E.flt.bg), `humidifier: problem = smaller ochre band "Fault E3 — check the unit's manual" (${JSON.stringify(E.flt)})`);
   check(E.st === "off" && E.word === "Off" && E.room === "Room 61 %" && E.disabled === 0 && E.sw === "false" && E.keys[0] === "Dehumidify*",
     `humidifier: off = quiet but live, room humidity still shown (${E.room}, ${E.disabled} disabled)`);
   check(F.st === "offline" && F.word === "Offline" && F.unavail && F.disabled === F.buttons && /un$/.test(F.sw) && F.room === "Room humidity unknown",

@@ -13,7 +13,7 @@
    Fallback layout (the master bedroom dehumidifier). Header: the name (tap = more-info) over a state word
    ("On · Dehumidify", "Off", "Offline"), POWER + core's small switch top right (humidifier.turn_on / turn_off). Bands under it
    while they hold: tank full = a red band with a tank glyph, "Tank full — empty it" (and the card's accent edge goes red);
-   problem on = a smaller ochre band "Fault <fault_code>". Readout: the room humidity (current_humidity) in the big Jost 300
+   problem on = a smaller ochre band "Fault <fault_code> — check the unit's manual". Readout: the room humidity (current_humidity) in the big Jost 300
    numeral, labelled Room, and the target line "Target 50%", or "Continuous" while the continuous switch is on or the
    target reads below min_humidity (the device sets 15% in continuous mode). Target control: − / value / + stepping
    target_humidity_step within min_humidity..max_humidity (clamped; humidifier.set_humidity); the value sits over a groove
@@ -147,7 +147,7 @@ class JamHumidifier extends JamBase {
     const watts = !bad && c.power_entity ? jamWatts(h, c.power_entity) : null, sw = watts ? jamPlugOf(h, c.power_entity) : null;
     const plug = sw ? jamPlugPower(h, sw, {power_entity: c.power_entity}) : null;
     return {c, s, a, bad, on, m, name, word, watts, plug, mode: m.cont && c.continuous_entity ? "Continuous" : a.mode ? modeName(a.mode) : "", kio: c.size === "kiosk", room: bad || room == null ? null : Math.round(room),
-      tank: !!tk && tk.state === "on", fault: !!pr && pr.state === "on" ? (code != null && code !== "" && String(code) !== "0" ? `Fault ${code}` : "Fault") : null,
+      tank: !!tk && tk.state === "on", fault: !!pr && pr.state === "on" ? (code != null && code !== "" && String(code) !== "0" ? `Fault ${code} — check the unit's manual` : "Fault — check the unit's manual") : null, // 1.9.1: what to do (no code meanings known)
       target: bad ? "—" : m.cont ? "Continuous" : m.t != null ? `${m.t}%` : "—",
       power: nv => jamCall(this, this._hass, "humidifier", nv ? "turn_on" : "turn_off", {entity_id: c.entity}, "toggle", `Couldn't switch ${name}`),
       modes: this._modeKeys(a, m, bad, modeName), fan: this._fanKeys(bad)};
