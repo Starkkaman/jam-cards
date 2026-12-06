@@ -2484,7 +2484,7 @@ function hifiTvJamfin(P) {
       more.setAttribute("aria-expanded", String(!!card._wlMore));
     }
     if (!wl.hasCmd) {
-      box.append(ce("span", "note wnote", "Gradients need WLED's JSON API — update WLED to 0.14 or newer"));
+      box.append(ce("span", "note wnote", "Gradients need the wled_json rest command in Home Assistant — see the WLED section of the Jam Cards README"));
       if (more) { const bh = ce("div", "bh wbh"); bh.append(ce("span"), more); box.append(bh); }
     } else {
       const col = card._wlStops(), blend = WL_BLENDS.includes(now.pal) ? now.pal : "* Color Gradient";

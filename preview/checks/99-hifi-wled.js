@@ -26,7 +26,7 @@
 //     2-3 columns, it fills the height left and scrolls inside), an effect = light.turn_on {entity_id, effect}; Speed / Intensity =
 //     number.set_value; the search filters the grid in place;
 //   - without the command service (or a `wled_command` HA lacks): no gradient editor, one quiet line "Gradients need WLED's
-//     JSON API — update WLED to 0.14 or newer" (1.9.1); a `wled_command` HA has gets the call;
+//     wled_json rest command …" (1.9.1); a `wled_command` HA has gets the call;
 //   - motion: the strip shimmers while a moving effect runs, never for Solid or with reduced motion;
 //   - text >= 15 / 13 / 12 px, every key >= 44px; the kiosk pop-up at 961x601: two columns (Gradient left, Animation right),
 //     neither the page nor the pop-up body scrolls, the effect grid scrolls inside its block, also with the stop picker or
@@ -377,7 +377,7 @@ module.exports = async (page, check) => {
   check(await open(page, W), "wled: the pop-up opens without rest_command.wled_json");
   v = await view(page);
   c = await act(() => click(page, '[data-key="wl:b4"]'));
-  check(v.note && v.note[0] === "Gradients need WLED's JSON API — update WLED to 0.14 or newer" && v.note[1] >= 13 && v.note[2] && !v.dots && !v.stops.length && !v.blend && v.more && !c.length &&
+  check(v.note && v.note[0] === "Gradients need the wled_json rest command in Home Assistant — see the WLED section of the Jam Cards README" && v.note[1] >= 13 && v.note[2] && !v.dots && !v.stops.length && !v.blend && v.more && !c.length &&
     v.blocks === "Brightness,Presets,Gradient,Single colour",
     `wled: no command service -> no strip, stops or Blend; one quiet line; More palettes stays (${j({note: v.note, d: v.dots, more: v.more})})`);
   await page.evaluate(() => { window.__hass.services.rest_command = window.__wlSaved; window.__hass.services.script = {...window.__hass.services.script, my_wled: {}}; });
