@@ -594,14 +594,15 @@
   /* What the pop-up shows of the WLED device now: palette (name, options, index of a name), effect, speed, intensity.
      1.6.1, with a segment sensor (card._wlSeg: the strip's real segment 0): the palette from its pal (custom = a palette
      another app uploaded, id >= 72: no name, a quiet note), run = the animation running instead of the still gradient
-     (fx not 0 / 65, while on: the light's effect name, else "effect <fx>"); what was just sent wins for 2.5 s.
+     (fx not 0 / 65, while on: the light's effect name, else "effect <fx>"); what was just sent wins until the sensor reports
+     it or another change (card._wlHold, 1.9.2; a palette / effect picked here: 2.5 s).
      1.6.2: a frozen segment (frz true: another app painted the LEDs one by one) counts as custom too (the note, no Blend key
      pressed, the stops still its col) and runs no animation (fx no longer drives the LEDs). */
   const WL_STILL_FX = [0, 65], WL_CUSTOM = 72;
   function wlNow(card, wl, s) {
     const h = card._hass, ps = wl.palette && stateObj(h, wl.palette), ok = x => !!x && !dead({state: x.state === "unknown" ? "x" : x.state});
     const opts = ok(ps) && Array.isArray(ps.attributes.options) ? ps.attributes.options.map(String) : [];
-    const seg = card._wlSeg ? card._wlSeg() : null, sent = card._wlHeld && Date.now() - card._wlHeld.t < WL_HOLD ? card._wlHeld : null;
+    const seg = card._wlSeg ? card._wlSeg() : null, sent = card._wlHold ? card._wlHold() : null; // 1.9.2: held until the readback agrees
     const palHeld = wlHeld(card._wlPal, "name"), palN = sent && sent.pal != null ? sent.pal : seg ? seg.pal : null;
     const frozen = !!(seg && seg.frz) && !sent && palHeld == null;
     const custom = frozen || (palHeld == null && palN != null && palN >= WL_CUSTOM);
@@ -3465,12 +3466,14 @@ div.c-rd{cursor:default}
   .pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbh,.pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbl{display:none}
 }
 /* 1.9.1, the user's rule: every light pop-up and the plug pop-up show whole, without scrolling, on every phone (320x568
-   up), a tablet and a laptop. A stop's picker stands in for the Presets at every width (its whites and your colours are
-   the Presets' colour row); a pop-up may use the laptop's height; below 720px high everything tightens: gaps, the strip
+   up), a tablet and a laptop. A stop's picker stands in for Blend at every width (1.9.2; 1.9.1 hid the Presets instead,
+   so closing the picker dropped the WLED preset keys right where its hue strip had been and a tap meant for the hue
+   picked a preset): nothing above the stops moves when it opens or closes; a WLED light without a preset select still
+   lets its Presets (only the colour row, which the picker repeats) step aside; a pop-up may use the laptop's height; below 720px high everything tightens: gaps, the strip
    preview, the picker, "Save this" = its + key (the name stays its aria-label), WLED's Presets keep the WLED presets (the
    colour row is in each stop's picker and Single colour), the effect grid is one row that scrolls sideways with an edge
    fade; the plug's numbers, live line and chart get shorter. Text stays >= 12px, targets >= 44px. */
-.pop.c-lpop:not(.c-kio) .body:has(.c-wpk) > .c-prs{display:none}
+.pop.c-lpop:not(.c-kio) .body:has(.c-wpk) > .c-prs:not(:has(> .c-chips3)),.pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbh,.pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbl{display:none}
 @media (min-width:601px){.pop.c-lpop:not(.c-kio) .sheet > .face,.pop.c-plg:not(.c-kio) .sheet > .face{max-height:calc(100vh - 40px)}}
 @media (min-width:601px) and (max-height:900px){.pop.c-plg:not(.c-kio) .c-plch{height:120px}}
 @media (max-width:600px){
@@ -3503,8 +3506,8 @@ div.c-rd{cursor:default}
   .pop.c-lpop:not(.c-kio) .c-prow > .c-yc .c-k[data-key=save] .kl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .pop.c-lpop.c-wled:not(.c-kio) .c-prs > .c-prow{display:none}
   .pop.c-lpop.c-wled:not(.c-kio) .c-wls{padding:5px 10px}
-  .pop.c-lpop.c-wled:not(.c-kio) .c-wpk{padding:8px 10px 10px;gap:4px}
-  .pop.c-lpop.c-wled:not(.c-kio) .c-wpk .c-wsws{margin-top:4px}
+  .pop.c-lpop.c-wled:not(.c-kio) .c-wpk{padding:6px 10px 6px;gap:4px}
+  .pop.c-lpop.c-wled:not(.c-kio) .c-wpk .c-wsws{margin-top:2px}
   .pop.c-lpop.c-wled:not(.c-kio) .c-wan > .c-wfx{flex:none;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:128px;grid-template-rows:44px;
     overflow-x:auto;overflow-y:hidden;min-height:0;max-height:none;scroll-padding-inline:2px;
     -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}

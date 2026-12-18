@@ -2,7 +2,8 @@
 //   - wled drag: while a stop's hue is dragged and ~1.5 s after the last send, no live frame paints the strip preview (it
 //     shows the colour being picked); after that the live frame comes back; with the frames gone the still preview is the
 //     picked colours (the picker's work), not the stops of the last refill.
-//   - wled stops: what was sent stays the stops until the segment sensor reports it or 6 s pass (not 2.5 s).
+//   - wled stops: what was sent stays the stops until the segment sensor reports it (1.9.2: no timer at all; 1.9.1 let go
+//     at 6 s, see 99-wled-revert.js).
 //   - jamfin seek: after a seek the scrubber holds the sent position (no snap back to the old one on the next tick);
 //     the arrow keys step from the position shown (the tick moves the slider's own value).
 //   - contrast: the orange / red keys inside a pop-up body (the TV pop-up's Pause key) read >= 4.5:1, Night and Day.
@@ -93,7 +94,7 @@ module.exports = async (page, check) => {
     await p.waitForTimeout(150);
     s = await sample();
     check(clean(picked) && !s.live && j(s.dots) === j(picked.dots), `1.9.1 wled drag: with the frames gone the preview is the picked colours, not the last refill's stops (${j({p: picked.dots[22], s: s.dots[22], live: s.live})})`);
-    // ---------- wled stops: held until the readback or 6 s ----------
+    // ---------- wled stops: held until the readback (1.9.2: no timer) ----------
     const st = await p.evaluate(async () => {
       const e = window.__c, sent = [[0, 0, 255], [0, 255, 0], [255, 0, 0]], seg = () => (e._wlSeg() || {}).col;
       const was = JSON.stringify(seg());
@@ -103,7 +104,7 @@ module.exports = async (page, check) => {
       await new Promise(r => setTimeout(r, 3100));
       return {was, at3, at6: JSON.stringify(e._wlStops()), sent: JSON.stringify(sent)};
     });
-    check(st.at3 === st.sent && st.at6 === st.was, `1.9.1 wled stops: the sent stops hold at 3 s without a readback, the sensor's again after 6 s (${j(st)})`);
+    check(st.at3 === st.sent && st.at6 === st.sent && st.was !== st.sent, `1.9.2 wled stops: the sent stops hold at 3 s and past 6 s while the sensor still reports the old ones (${j(st)})`);
     await p.close();
   }
 

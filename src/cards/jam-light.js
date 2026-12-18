@@ -63,7 +63,8 @@
    o3: false}]})}: 1.6.1, every gradient (a stop, a Blend key) also sets WLED's "Palette" effect (fx 65), one still spread,
    as col / pal show as a gradient only under it (an effect picked in Animation goes through the light, no fx here).
    Readback (1.6.1): _wlSegId() / _wlSeg() = the segment sensor (segment_entity or found by shape + name) and its col, pal,
-   fx; with one, the stops and the preview show its col (what was just sent held 2.5 s), the pressed Blend key its pal, a
+   fx; with one, the stops and the preview show its col (what was just sent held by _wlHold: 1.9.2, until the sensor
+   reports it or another change, never on a timer), the pressed Blend key its pal, a
    custom palette (pal >= 72, another app's) a quiet "Gradient set by another app — pick colours to take over", fx not 0 / 65 while on "Animation
    running: <the light's effect, else effect N>" in the Gradient heading; each send calls homeassistant.update_entity on it
    once ~500 ms after the burst. Without one: the stops this browser last sent (localStorage), as before.
@@ -103,6 +104,9 @@ function wledStops() {
   catch (e) { WLED_STOPS = {}; }
   return WLED_STOPS;
 }
+/* 1.9.2: a segment reading as one string (colours, palette, effect, frozen), to tell a change since a send. */
+const wledSegKey = seg => (seg ? JSON.stringify([seg.col, seg.pal, seg.fx, !!seg.frz]) : null);
+const wledSentKey = (col, pal, fx) => JSON.stringify([col, pal ?? null, fx ?? null]); // what one send set: its colours (+ palette, effect)
 const wledRgb = x => (Array.isArray(x) && x.length >= 3 && x.slice(0, 3).every(v => isFinite(v)) ? x.slice(0, 3).map(v => clampN(Math.round(Number(v)), 0, 255)) : null);
 /* WLED live (1.7.0): the strip's real LEDs from the Huey add-on (0.2.0) through Home Assistant's ingress, the way HA's own
    ingress panels reach an add-on: supervisor/api over the HA websocket (admin only) finds the started add-on (slug ending
@@ -347,21 +351,36 @@ class JamLight extends JamBase {
     if (fx == null || pal == null) return null;
     return {id, col: col.length === 3 && col.every(Boolean) ? col : null, pal, fx, sx: n(a.sx), ix: n(a.ix), frz: a.frz === true || a.frz === "true" || a.frz === 1};
   }
-  /* The three gradient stops: what was just sent (1.9.1: until the segment sensor reports those colours, at most 6 s), else the segment sensor's col (the
-     strip's real colours), else colour 1 = the light's own colour while it is on (else the one last sent), 2 and 3 = the
-     ones this browser last sent (else the default). */
-  _wlStops() {
-    const c = this._config, s = stateObj(this._hass, c.entity), kept = wledStops()[c.entity], hd = this._wlHeld;
+  /* 1.9.2: what was last sent (stops, palette, the still effect) holds until the segment sensor reports those colours or a
+     change that is not ours (another app, a preset: its reading differs from the one at the send and from every colour set
+     this hold sent); never on a timer. The REST sensor polls every ~10 s: 1.9.1's 6 s hold ended first, a refill showed
+     the old stops again and the next pick sent them back to the strip. No readback: held (it is all we know). */
+  _wlHold() {
+    const hd = this._wlHeld;
+    if (!hd) return null;
     const seg = this._wlSeg();
-    if (hd && Date.now() - hd.t < 6000 && !(seg && seg.col && JSON.stringify(seg.col) === JSON.stringify(hd.col))) return hd.col.map(x => x.slice()); // what was just sent, until the light reports it
+    if (!seg) return hd;
+    const got = wledSentKey(seg.col, hd.pal != null ? seg.pal : null, hd.fx != null ? seg.fx : null); // same colours, still animating = not yet
+    if (got === wledSentKey(hd.col, hd.pal, hd.fx) || (wledSegKey(seg) !== hd.base && !hd.seen.has(got))) { this._wlHeld = null; return null; } // reported / changed by another
+    return hd;
+  }
+  /* The three gradient stops: what was just sent (held, see _wlHold), else the segment sensor's col (the strip's real
+     colours), else colour 1 = the light's own colour while it is on (else the one last sent), 2 and 3 = the ones this
+     browser last sent (else the default). */
+  _wlStops() {
+    const c = this._config, s = stateObj(this._hass, c.entity), kept = wledStops()[c.entity], hd = this._wlHold();
+    if (hd) return hd.col.map(x => x.slice()); // what was just sent, until the strip reports it
+    const seg = this._wlSeg();
     if (seg && seg.col) return seg.col.map(x => x.slice());
     const st = (Array.isArray(kept) ? kept : []).map(wledRgb), one = s && s.state === "on" ? wledRgb(s.attributes.rgb_color) : null;
     return [one || st[0] || WLED_STOPS_DEFAULT[0], st[1] || WLED_STOPS_DEFAULT[1], st[2] || WLED_STOPS_DEFAULT[2]].map(x => x.slice());
   }
-  _wlSetStops(col) {
-    const all = wledStops();
+  _wlSetStops(col, pal) {
+    const all = wledStops(), prev = this._wlHold(); // still held: the same burst keeps the reading it started from
     all[this._config.entity] = col.map(x => wledRgb(x) || [0, 0, 0]);
-    this._wlHeld = {col: all[this._config.entity], t: Date.now()};
+    const p = Number.isInteger(pal) ? pal : null, seen = prev ? prev.seen : new Set();
+    seen.add(wledSentKey(all[this._config.entity], p, WLED_STILL.fx));
+    this._wlHeld = {col: all[this._config.entity], pal: p, fx: WLED_STILL.fx, t: Date.now(), base: prev ? prev.base : wledSegKey(this._wlSeg()), seen};
     try { window.localStorage.setItem(WLED_STOPS_KEY, JSON.stringify(all)); } catch (e) { /* kept in memory */ }
   }
   /* One WLED JSON state call through the HA command: segment 0's three colours and palette (index in WLED's list), on the
@@ -374,8 +393,7 @@ class JamLight extends JamBase {
     const seg = {id: 0, col: col.map(x => wledRgb(x) || [0, 0, 0])};
     if (Number.isInteger(pal) && pal >= 0) seg.pal = pal;
     Object.assign(seg, WLED_STILL);
-    this._wlSetStops(seg.col);
-    Object.assign(this._wlHeld, {pal: seg.pal, fx: WLED_STILL.fx}); // held with the stops: the pop-up shows what was sent
+    this._wlSetStops(seg.col, seg.pal); // held with the palette and the still effect: the pop-up shows what was sent
     this._wlRead();
     return this._call(w.cmd[0], w.cmd[1], {payload: JSON.stringify({seg: [seg]})});
   }
