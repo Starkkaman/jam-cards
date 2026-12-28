@@ -606,9 +606,11 @@
     const palHeld = wlHeld(card._wlPal, "name"), palN = sent && sent.pal != null ? sent.pal : seg ? seg.pal : null;
     const frozen = !!(seg && seg.frz) && !sent && palHeld == null;
     const custom = frozen || (palHeld == null && palN != null && palN >= WL_CUSTOM);
-    const nameAt = i => (opts.length ? opts[i] ?? "" : Object.keys(WL_BLEND_IDX).find(k => WL_BLEND_IDX[k] === i) || "");
+    // 1.9.3: HA lists a WLED palette select alphabetically, so an option's position is not WLED's palette id. Only the
+    // built-in ids are known (WL_BLEND_IDX); any other palette takes its name from the select's state.
+    const nameAt = i => Object.keys(WL_BLEND_IDX).find(k => WL_BLEND_IDX[k] === i) || (i === 0 ? "Default" : i === 1 ? "* Random Cycle" : ok(ps) ? String(ps.state) : "");
     const pal = palHeld ?? (palN != null ? (custom ? "" : nameAt(palN)) : ok(ps) ? String(ps.state) : "");
-    const idx = name => { const i = opts.indexOf(name); return i >= 0 ? i : opts.length ? -1 : WL_BLEND_IDX[name] ?? -1; };
+    const idx = name => (opts.length && !opts.includes(name) ? -1 : WL_BLEND_IDX[name] ?? -1); // WLED's id, never the option position
     const a = (s && s.attributes) || {}, on = !!s && s.state === "on", fx = wlHeld(card._wlFx, "name") ?? (on ? String(a.effect || "") : "");
     const still = n => ["solid", "palette"].includes(lc(n));
     let run = null;
@@ -731,7 +733,7 @@
         pk.append(r.t, r.f, sw);
         box.append(pk);
       }
-      // Blend: the palettes that use the stops (WLED's built-in names; the index from the select's option order)
+      // Blend: the palettes that use the stops (WLED's built-in names and ids)
       const bl = ce("div", "wbl"); bl.setAttribute("role", "group"); bl.setAttribute("aria-label", "Blend");
       for (const name of WL_BLENDS) {
         const i = now.idx(name), short = name.replace(/^\*\s*/, "");

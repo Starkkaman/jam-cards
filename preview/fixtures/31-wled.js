@@ -21,7 +21,7 @@ const FX = ["Solid", "Blink", "Breathe", "Wipe", "Wipe Random", "Random Colors",
   "Chase Random", "Chase Rainbow", "Aurora", "Stream", "Scanner", "Lighthouse", "Fireworks", "Rain", "Fire 2012", "Pacifica", "Blends"];
 const PAL = ["Default", "* Random Cycle", "* Color 1", "* Colors 1&2", "* Color Gradient", "* Colors Only", "Party", "Cloud", "Lava",
   "Ocean", "Forest", "Rainbow", "Rainbow Bands", "Sunset", "Rivendell", "Breeze", "Red & Blue", "Yellowout", "Analogous", "Splash",
-  "Pastel", "Sunset 2", "Beach", "Vintage"];
+  "Pastel", "Sunset 2", "Beach", "Vintage"].sort(); // as HA lists them: alphabetical, not WLED's id order
 jamPreview.add({
   states: [
     st("light.wl_strip", "on", {friendly_name: "TV strip", supported_color_modes: ["color_temp", "rgbww"], color_mode: "rgbww", brightness: 128,
