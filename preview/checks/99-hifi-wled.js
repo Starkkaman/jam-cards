@@ -291,8 +291,8 @@ module.exports = async (page, check) => {
   c = await act(() => click(page, '[data-key="wl:b4"]'));
   p0 = c[0] && pay(c[0]);
   nt = await notes();
-  check(c.length === 1 && p0 && Object.entries(STILL).every(([k, x]) => p0.seg[0][k] === x) && p0.seg[0].pal === 4 && !nt.run,
-    `wled readback: the next gradient tap sends the still Palette effect (fx 65) and the "Animation running" line goes (${j({p0, nt})})`);
+  check(c.length === 1 && p0 && p0.seg[0].pal === 4 && p0.seg[0].frz === false && !("fx" in p0.seg[0]) && !("sx" in p0.seg[0]) && !!nt.run,
+    `wled readback: a gradient tap while an animation runs recolours it: no fx / sx sent, the "Animation running" line stays (${j({p0, nt})})`);
   await page.waitForTimeout(700);
   const all = await callsFrom(n0), sent = all.find(x => x.service === "wled_json"), up = all.filter(isUpd);
   check(up.length === 1 && up[0].data.entity_id === "sensor.wl_strip_segment" && Object.keys(up[0].data).length === 1 && sent && up[0].t - sent.t >= 400 && up[0].t - sent.t <= 900,

@@ -334,7 +334,8 @@ Home Assistant's WLED light only sets colour 1, so the stops and Blend go to WLE
 Assistant posts it; the card calls `rest_command.wled_json` with `payload` = `{"seg": [{"id": 0, "col": [[r,g,b] x 3],
 "pal": <palette>, "fx": 65, "sx": 0, "ix": 112, "c1": 0, "o1": false, "o2": false, "o3": false, "frz": false}]}`: since 1.6.1 every
 gradient also switches the strip to WLED's still **Palette** effect, the only one that shows the stops as a gradient; picking
-an Animation effect leaves it). Without it the Gradient block says "Gradients need the WLED command in Home Assistant". Add it to
+an Animation effect leaves it). Since 1.10.0, while an animation runs a colour pick sends only `col`, `pal` and `frz`, so
+the animation carries on in the new colours (some effects, e.g. rainbows, ignore colours). Without it the Gradient block says "Gradients need the WLED command in Home Assistant". Add it to
 `configuration.yaml` (your strip's address) and restart:
 ```yaml
 rest_command:
@@ -348,8 +349,8 @@ HA does not report colours 2 and 3. Since 1.6.1 the pop-up reads the strip's rea
 same address (`segment_entity`, or found by itself: a sensor whose friendly name starts with the light's, e.g. "TV light
 segment", with `col`, `pal` and `fx` attributes): the stops and the preview show its colours, the pressed Blend key follows
 its palette, a palette another app uploaded (WLED id 72 and up) shows "Custom gradient from another app", and while an
-effect other than Solid / Palette runs the Gradient heading says "Animation running: <effect>" (the next gradient tap
-switches to the still gradient). After each send the card asks Home Assistant to refresh the sensor
+effect other than Solid / Palette runs the Gradient heading says "Animation running: <effect>" with a **Stop** key that
+switches to the still gradient. After each send the card asks Home Assistant to refresh the sensor
 (`homeassistant.update_entity`). Without the sensor the pop-up shows the colours this browser last sent.
 Since 1.6.2 the pop-up also works on a strip another app painted LED by LED (e.g. the Huey add-on), which leaves WLED's
 segment frozen (`frz`): every gradient send carries `"frz": false`, and when the sensor reports `frz` true an effect,

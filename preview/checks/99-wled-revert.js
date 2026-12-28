@@ -101,7 +101,7 @@ module.exports = async (page, check) => {
     await p.waitForTimeout(7000); // past 1.9.1's 6 s; the sensor still reports the preset
     await p.evaluate(() => window.__nudge()); await p.waitForTimeout(200);
     const at7 = await swatches(p), note7 = await runNote(p);
-    check(at7[1] === WHITE && !note7, `1.9.2 wled hold: 7 s after a pick with the sensor still on the preset, a refill shows the picked colour, no "Animation running" (${j({at7, note7})})`);
+    check(at7[1] === WHITE && !!note7, `1.9.2 wled hold: 7 s after a pick with the sensor still on the preset, a refill shows the picked colour, the preset still running (${j({at7, note7})})`);
     await log(p); // the first pick's send
     await tap(p, "wl:stop2"); await tap(p, "wl:w2200"); await p.waitForTimeout(800);
     let L = await log(p);

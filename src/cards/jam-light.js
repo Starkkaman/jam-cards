@@ -375,25 +375,42 @@ class JamLight extends JamBase {
     const st = (Array.isArray(kept) ? kept : []).map(wledRgb), one = s && s.state === "on" ? wledRgb(s.attributes.rgb_color) : null;
     return [one || st[0] || WLED_STOPS_DEFAULT[0], st[1] || WLED_STOPS_DEFAULT[1], st[2] || WLED_STOPS_DEFAULT[2]].map(x => x.slice());
   }
-  _wlSetStops(col, pal) {
+  _wlSetStops(col, pal, fx) {
     const all = wledStops(), prev = this._wlHold(); // still held: the same burst keeps the reading it started from
     all[this._config.entity] = col.map(x => wledRgb(x) || [0, 0, 0]);
     const p = Number.isInteger(pal) ? pal : null, seen = prev ? prev.seen : new Set();
-    seen.add(wledSentKey(all[this._config.entity], p, WLED_STILL.fx));
-    this._wlHeld = {col: all[this._config.entity], pal: p, fx: WLED_STILL.fx, t: Date.now(), base: prev ? prev.base : wledSegKey(this._wlSeg()), seen};
+    const f = Number.isInteger(fx) ? fx : null; // null = the send left the effect alone (an animation was running)
+    seen.add(wledSentKey(all[this._config.entity], p, f));
+    this._wlHeld = {col: all[this._config.entity], pal: p, fx: f, t: Date.now(), base: prev ? prev.base : wledSegKey(this._wlSeg()), seen};
     try { window.localStorage.setItem(WLED_STOPS_KEY, JSON.stringify(all)); } catch (e) { /* kept in memory */ }
   }
   /* One WLED JSON state call through the HA command: segment 0's three colours and palette (index in WLED's list), on the
      still "Palette" effect (fx 65, WLED's id since 0.10: only it shows col + pal as a gradient) spread once across the
      strip: sx 0, ix 112, c1 0, o1 / o2 / o3 false (WLED 16's Shift, Size, Rotation and Animate options; older WLED ignores
      c1 / o1-o3). With a segment sensor: homeassistant.update_entity on it ~500 ms after the last send of a burst. */
-  _wlSend(col, pal) {
+  /* 1.10.0: is an animation on the strip? An effect picked here in the last 2.5 s wins (unless a still gradient was sent
+     after it), else the segment's fx (as the "Animation running" line reads it), else (no sensor) the light's effect.
+     A frozen segment is not animating. */
+  _wlAnimating() {
+    const still = n => ["solid", "palette"].includes(String(n).toLowerCase());
+    const pick = this._wlFx, held = this._wlHeld;
+    if (pick && Date.now() - pick.t < 2500 && !(held && held.fx != null && held.t >= pick.t)) return !still(pick.name);
+    if (held && held.fx != null && Date.now() - held.t < 2500) return false; // just sent the still gradient
+    const seg = this._wlSeg();
+    if (seg) return !seg.frz && seg.fx !== 0 && seg.fx !== WLED_STILL.fx;
+    const s = stateObj(this._hass, this._config.entity), eff = s && s.state === "on" ? s.attributes.effect : null;
+    return !!eff && !still(eff);
+  }
+  /* 1.10.0: while an animation runs, a colour pick recolours it (colours + a palette that uses them, the effect, speed and
+     intensity left alone); still = true (the "Still gradient" key) or no animation: the still Palette effect. */
+  _wlSend(col, pal, still) {
     const w = this._wled();
     if (!w || !w.hasCmd) return null;
     const seg = {id: 0, col: col.map(x => wledRgb(x) || [0, 0, 0])};
     if (Number.isInteger(pal) && pal >= 0) seg.pal = pal;
-    Object.assign(seg, WLED_STILL);
-    this._wlSetStops(seg.col, seg.pal); // held with the palette and the still effect: the pop-up shows what was sent
+    if (!still && this._wlAnimating()) seg.frz = false;
+    else Object.assign(seg, WLED_STILL);
+    this._wlSetStops(seg.col, seg.pal, seg.fx); // held until the strip reports it: the pop-up shows what was sent
     this._wlRead();
     return this._call(w.cmd[0], w.cmd[1], {payload: JSON.stringify({seg: [seg]})});
   }
@@ -401,8 +418,8 @@ class JamLight extends JamBase {
      is frozen (frz true), one {seg: [{id: 0, frz: false}]} through the same JSON command, so the pick shows on the strip. */
   _wlUnfreeze() {
     const w = this._wled(), seg = w && w.hasCmd ? this._wlSeg() : null;
+    this._wlRead(); // 1.10.0: a preset may start an animation; the next colour pick must see it
     if (!seg || !seg.frz) return null;
-    this._wlRead();
     return this._call(w.cmd[0], w.cmd[1], {payload: JSON.stringify({seg: [{id: 0, frz: false}]})});
   }
   /* homeassistant.update_entity on the segment sensor ~500 ms after the last send of a burst. */

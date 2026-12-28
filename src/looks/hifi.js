@@ -617,7 +617,7 @@
     if (seg && on) {
       const fxT = wlHeld(card._wlFx, "t"); // an effect picked here vs a gradient just sent: the newer one
       if (fxT != null && !(sent && sent.t >= fxT)) run = still(fx) ? null : fx;
-      else if (!sent && !frozen && !WL_STILL_FX.includes(seg.fx)) run = a.effect && !still(a.effect) ? String(a.effect) : "effect " + seg.fx;
+      else if ((!sent || sent.fx == null) && !frozen && !WL_STILL_FX.includes(seg.fx)) run = a.effect && !still(a.effect) ? String(a.effect) : "effect " + seg.fx;
     }
     const num = (id, held) => { const n = id && stateObj(h, id), v = wlHeld(held, "v"); return v != null ? v : ok(n) && isFinite(Number(n.state)) ? Math.round(Number(n.state)) : null; };
     const attr = (id, k, d) => { const n = id && stateObj(h, id); return n && isFinite(Number(n.attributes[k])) ? Number(n.attributes[k]) : d; };
@@ -746,7 +746,12 @@
       const bh = ce("div", "bh wbh"), full = !!(more && card._wlMore);
       bh.append(lab(full ? "All palettes" : "Blend"));
       if (now.custom && !full) bh.append(ce("span", "note wcus", "Gradient set by another app — pick colours to take over")); // 1.6.1: no Blend key pressed (1.6.2: also frozen)
-      bh.append(more || ce("span"));
+      if (now.run && !full) {
+        // colour picks recolour a running animation; this key is the way back to the still gradient
+        const i = now.idx(WL_BLENDS.includes(now.pal) ? now.pal : "* Color Gradient");
+        const stop = key("Stop", null, () => { card._wlFx = null; card._wlSend(card._wlStops(), i >= 0 ? i : undefined, true); fillPop(card); }, {key: "wl:still", cls: "wmore", aria: "Stop the animation, show a still gradient"});
+        const ks = ce("span", "wks"); ks.style.cssText = "display:flex;gap:8px;margin-left:auto"; ks.append(stop, more || ""); bh.append(ks);
+      } else bh.append(more || ce("span"));
       if (!(kio && pk0(si))) box.append(bh);
       if (!full && !(kio && pk0(si))) box.append(bl);
     }
