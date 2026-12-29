@@ -28,6 +28,8 @@ const jeText = (name, extra) => ({name, selector: {text: {}}, ...extra});
 const jeNum = (name, opt, extra) => ({name, selector: {number: {mode: "box", ...opt}}, ...extra});
 const jeBool = (name, def) => ({name, selector: {boolean: {}}, ...(def === undefined ? {} : {default: def})});
 const jeSel = (name, options, extra) => ({name, selector: {select: {mode: "dropdown", options}}, ...extra});
+/* Pick several names from a list: chips with search, kept in the order picked. */
+const jePick2 = (name, options) => ({name, selector: {select: {multiple: true, mode: "dropdown", reorder: true, custom_value: true, options}}});
 const jeGrid = (...schema) => ({type: "grid", name: "", schema});
 const jeMore = (title, schema, extra) => ({type: "expandable", name: "", flatten: true, title, schema, ...extra});
 const jeActions = (keys = ["tap_action", "hold_action", "double_tap_action"]) =>
@@ -63,6 +65,7 @@ const JE_LABELS = {
   show_members: "Pop-up: group members", member_bands: "Group member bands", speakers: "Speakers (grouping view)",
   show_shuffle: "Shuffle key", show_favorite: "Favourite key", favorite_entity: "Favourite button",
   config_entry_id: "Music Assistant entry", power_action: "Power corner action", poster_height: "Art height (px)",
+  wled_effects: "Animations in the pop-up", wled_palettes: "WLED palettes in the pop-up",
   chips: "Chips", show_state: "Only in state", hide_value: "Hide value", tone: "Hot colour", whites: "Whites", kelvin: "Kelvin",
   presets: "Preset chips", color_temp_kelvin: "Colour temperature (K)", rgb_color: "Colour", brightness_pct: "Brightness (%)",
   pinned: "Pinned", uri: "Music Assistant uri", image: "Image URL", media_type: "Media type",
@@ -103,6 +106,8 @@ const JE_HELP = {
   show_color: "Default: when the light supports colour.",
   show_volume: "Default: when the player supports it.",
   chips: "Hot (accent) while the entity is on.",
+  wled_effects: "Shown in the order you pick them. Empty = a short starter set.",
+  wled_palettes: "Shown in the order you pick them. Empty = a short starter set.",
   pinned: "Bare uris (not {uri, name}) are edited in YAML.",
   now: "The first active source shows a Now playing block (weather sources are ignored here).",
   disable_on: "No screensaver while one of these entities is in the state (default on / playing).",
@@ -278,6 +283,7 @@ const JAM_EDITORS = {
       jeMore("Pop-up", [jeGrid(jeBool("show_brightness", true), jeBool("show_members", true), jeBool("show_color_temp"), jeBool("show_color")),
         jeEnt("preset_entity", ["select", "input_select"]),
         jeSel("member_bands", ["full", "corner"], {default: "full"})]),
+      jeMore("WLED pop-up: animations and palettes", [jePick2("wled_effects", WLED_FX.filter(Boolean)), jePick2("wled_palettes", WLED_PALS)]),
       jeMore("Whites and presets", [jeList("whites", [jeText("name"), jeNum("kelvin", {min: 1000, max: 10000, step: 50})], {label: "name", desc: "kelvin"}),
         jeList("presets", [jeText("name", {required: true}), jeNum("color_temp_kelvin", {min: 1000, max: 10000, step: 50}),
           {name: "rgb_color", selector: {color_rgb: {}}}, jeNum("brightness_pct", {min: 1, max: 100})], {label: "name"})]),

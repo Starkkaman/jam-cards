@@ -91,6 +91,10 @@ const LIGHT_LOOKS = {
 /* Per-user saved colours and whites (shared by every jam-light on the page): null = not loaded yet.
    LIGHT_WHITES_SAVED = {entity_id: [{name, kelvin}, {name, kelvin}]} (user data key jam_whites). */
 let LIGHT_COLORS = null, LIGHT_COLORS_LOAD = null, LIGHT_WHITES_SAVED = null;
+/* Saved WLED looks ({entity_id: [look]}, user data jam_wled_looks) and palettes ([{name, col}], jam_wled_palettes).
+   look = {name, col (3 x [r, g, b]), pal, fx (WLED id or null), run (animation name or null), sx, ix, bri, ps (the WLED
+   preset id it was also saved as on the strip), pn (that preset's name)}. */
+let WLED_LOOKS = null, WLED_MINE = null;
 /* WLED gradient stops 2 and 3 as this browser last sent them, per light (HA's WLED light reports colour 1 only); kept in
    localStorage (jam-wled-stops), so they survive a reload on this device. The default: the strip's warm sunset. */
 const WLED_STOPS_KEY = "jam-wled-stops", WLED_STOPS_DEFAULT = [[255, 175, 84], [255, 106, 0], [255, 0, 85]];
@@ -285,6 +289,7 @@ class JamLight extends JamBase {
     if (c.palette_entity != null && !/^(input_)?select\./.test(c.palette_entity)) throw new Error("jam-light: palette_entity must be a select");
     for (const k of ["speed_entity", "intensity_entity"]) if (c[k] != null && !/^(input_)?number\./.test(c[k])) throw new Error(`jam-light: ${k} must be a number`);
     if (c.segment_entity != null && !/^sensor\.[a-z0-9_]+$/.test(c.segment_entity)) throw new Error("jam-light: segment_entity must be a sensor");
+    for (const k of ["wled_effects", "wled_palettes"]) if (c[k] != null && !(Array.isArray(c[k]) && c[k].every(x => typeof x === "string"))) throw new Error(`jam-light: ${k} must be a list of names`);
     if (c.live != null && typeof c.live !== "boolean") throw new Error("jam-light: live must be true or false");
     if (c.live_addon != null && !/^[a-z0-9_-]+$/i.test(String(c.live_addon))) throw new Error("jam-light: live_addon must be an add-on slug like abc123_huey");
   }
@@ -946,13 +951,16 @@ class JamLight extends JamBase {
   }
   _hasColors(s) { const c = this._config; return !!(c.show_color ?? lightModes(s).some(m => COLOR_MODES.includes(m))); }
   /* Per-user data (frontend/get_user_data): jam_colors (saved colours) and jam_whites (edited whites), loaded once per page. */
-  _loadColors() {
-    if (LIGHT_COLORS !== null || LIGHT_COLORS_LOAD) return;
+  _loadColors(again) {
+    if ((LIGHT_COLORS !== null && !again) || LIGHT_COLORS_LOAD) return;
     const h = this._hass;
-    if (!h || typeof h.callWS !== "function") { LIGHT_COLORS = []; LIGHT_WHITES_SAVED = LIGHT_WHITES_SAVED || {}; return; }
-    const get = key => Promise.resolve().then(() => h.callWS({type: "frontend/get_user_data", key})).then(r => r && r.value, () => null);
-    LIGHT_COLORS_LOAD = Promise.all([get("jam_colors"), get("jam_whites")])
-      .then(([v, w]) => {
+    if (!h || typeof h.callWS !== "function") { LIGHT_COLORS = []; LIGHT_WHITES_SAVED = LIGHT_WHITES_SAVED || {}; WLED_LOOKS = WLED_LOOKS || {}; WLED_MINE = WLED_MINE || []; return; }
+    const get = key => Promise.resolve().then(() => h.callWS({type: "frontend/get_user_data", key})).then(r => r && r.value, () => undefined); // undefined = the read failed
+    LIGHT_COLORS_LOAD = Promise.all([get("jam_colors"), get("jam_whites"), get("jam_wled_looks"), get("jam_wled_palettes")])
+      .then(([v, w, looks, pals]) => {
+        // after a failed read the list stays as it was (null = unknown: nothing is saved over the stored one)
+        if (looks !== undefined) WLED_LOOKS = looks && typeof looks === "object" && !Array.isArray(looks) ? looks : {};
+        if (pals !== undefined) WLED_MINE = Array.isArray(pals) ? pals.filter(p => p && Array.isArray(p.col) && p.col.length === 3) : [];
         LIGHT_COLORS = Array.isArray(v) ? v.filter(x => Array.isArray(x) && x.length >= 3).slice(-12) : [];
         // Whites edited before the load finished stay (they were saved over the stored map).
         LIGHT_WHITES_SAVED = Object.assign(w && typeof w === "object" && !Array.isArray(w) ? w : {}, LIGHT_WHITES_SAVED || {});
@@ -977,6 +985,60 @@ class JamLight extends JamBase {
     this._storeUser("jam_colors", LIGHT_COLORS);
     this._fillSheet();
   }
+  /* ---------- WLED saved looks and palettes (1.11.0) ---------- */
+  _wlLooks() { this._loadColors(); return ((WLED_LOOKS && WLED_LOOKS[this._config.entity]) || []).filter(l => l && Array.isArray(l.col) && l.col.length === 3); }
+  _wlPals() { this._loadColors(); return WLED_MINE || []; }
+  _wlStoreLooks(list) { WLED_LOOKS = Object.assign({}, WLED_LOOKS, {[this._config.entity]: list}); this._storeUser("jam_wled_looks", WLED_LOOKS); }
+  _wlStorePals(list) { WLED_MINE = list; this._storeUser("jam_wled_palettes", list); }
+  _wlJson(data) { const w = this._wled(); return w && w.hasCmd ? this._call(w.cmd[0], w.cmd[1], {payload: JSON.stringify(data)}) : null; }
+  /* What the strip shows now, saved twice: in this user's HA account (the pop-up's tiles) and as a WLED preset on the strip
+     (psave keeps its current state), so it shows in the WLED app and HA's preset select. The preset id is picked high and
+     random (150-249): WLED's app fills from 1 up, and HA cannot read which ids are taken. */
+  _wlSaveLook(name) {
+    if (!WLED_LOOKS) return; // not loaded yet: saving now would overwrite the stored ones
+    const w = this._wled(), s = stateObj(this._hass, this._config.entity);
+    if (!w || !s) return;
+    const seg = this._wlSeg(), held = this._wlHold(), a = s.attributes || {};
+    const picked = this._wlFx && Date.now() - this._wlFx.t < 12000 ? this._wlFx.name : null; // the sensor polls every ~10 s
+    const effect = picked || String(a.effect || "");
+    const animating = this._wlAnimating();
+    const run = animating ? effect || (seg && WLED_FX[seg.fx]) || "Animation" : null;
+    const num = (id, hd, segv) => { const n = id && stateObj(this._hass, id); return hd && Date.now() - hd.t < 12000 ? hd.v : n && isFinite(Number(n.state)) ? Math.round(Number(n.state)) : segv ?? null; };
+    const nums = this._wlNums || {}, looks = this._wlLooks(), used = new Set(looks.map(l => l.ps));
+    let ps = 150 + Math.floor(Math.random() * 100);
+    while (used.has(ps)) ps = ps >= 249 ? 150 : ps + 1;
+    const fxId = run ? WLED_FX.indexOf(run) : /^solid$/i.test(effect) && !(held && held.fx != null) ? 0 : 65;
+    const look = {name, col: this._wlStops(), pal: this._wlPal && Date.now() - this._wlPal.t < 12000 ? this._wlPal.id : held && held.pal != null ? held.pal : seg ? seg.pal : 4,
+      fx: fxId >= 0 ? fxId : seg ? seg.fx : null, run, sx: num(w.speed, nums.speed, seg && seg.sx), ix: num(w.intensity, nums.intensity, seg && seg.ix),
+      bri: s.state === "on" && isFinite(Number(a.brightness)) ? Number(a.brightness) : null, ps, pn: name};
+    this._wlStoreLooks([...looks, look]);
+    this._wlJson({psave: ps, n: name, ib: true, sb: true});
+  }
+  _wlRenameLook(i, name) { const list = this._wlLooks().slice(); if (list[i]) { list[i] = Object.assign({}, list[i], {name}); this._wlStoreLooks(list); } }
+  _wlDeleteLook(i) {
+    const list = this._wlLooks().slice(), [gone] = list.splice(i, 1);
+    if (!gone) return;
+    this._wlStoreLooks(list);
+    if (Number.isInteger(gone.ps)) this._wlJson({pdel: gone.ps});
+  }
+  /* One call with everything the look kept (frz false: a strip another app painted follows again). */
+  _wlApplyLook(l) {
+    const col = l.col.map(x => wledRgb(x) || [0, 0, 0]), seg = {id: 0, col, frz: false};
+    const set = (k, v) => { if (Number.isInteger(v)) seg[k] = v; };
+    set("pal", l.pal); set("fx", l.fx); set("sx", l.sx); set("ix", l.ix);
+    if (seg.fx === WLED_STILL.fx) Object.assign(seg, WLED_STILL);
+    this._wlSetStops(col, seg.pal, seg.fx);
+    this._wlPal = Number.isInteger(seg.pal) ? {id: seg.pal, t: Date.now()} : null;
+    this._wlFx = {name: l.run || "Solid", t: Date.now()};
+    this._wlNums = {};
+    if (Number.isInteger(seg.sx)) this._wlNums.speed = {v: seg.sx, t: Date.now()};
+    if (Number.isInteger(seg.ix)) this._wlNums.intensity = {v: seg.ix, t: Date.now()};
+    this._wlRead();
+    return this._wlJson(Object.assign({on: true}, Number.isInteger(l.bri) && l.bri > 0 ? {bri: l.bri} : {}, {seg: [seg]}));
+  }
+  _wlSavePal(name) { if (WLED_MINE) this._wlStorePals([...WLED_MINE, {name, col: this._wlStops()}]); }
+  _wlRenamePal(i, name) { const list = this._wlPals().slice(); if (list[i]) { list[i] = Object.assign({}, list[i], {name}); this._wlStorePals(list); } }
+  _wlDeletePal(i) { this._wlStorePals(this._wlPals().filter((p, j) => j !== i)); }
   /* The two whites: this user's saved pair for this light (jam_whites), else the config whites, else Cozy / Clean. */
   _whiteList() {
     const c = this._config, saved = LIGHT_WHITES_SAVED && LIGHT_WHITES_SAVED[c.entity];

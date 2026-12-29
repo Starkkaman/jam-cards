@@ -21,6 +21,8 @@ sheets never scroll.
    (the kiosks) switches with the sun whatever its own dark setting; whoever picks **Hi-Fi** in their profile keeps following
    their own device.
 
+**1.11.0: a new WLED pop-up** (see WLED strips below): saved looks and palettes, a colour wheel, and your own short lists of animations and palettes.
+
 **1.5.0: light and plug pop-ups.** Group pop-ups pick which bulbs to change (chips, all selected on open), with compact Cozy/Clean presets at the top, paddles per bulb and colour temperature back; WLED lights get a gradient editor (3 colour stops, blend palettes, all palettes) and an animation picker with speed and intensity (gradients use `rest_command.wled_json`); plugs with power monitoring show live watts on the card and a pop-up with live power, history (1 h / 24 h / 7 d) and energy, voltage and current.
 
 **1.4.0: jam-humidifier.** A dehumidifier / humidifier card drawn like the jam-fan purifier: room humidity readout,
@@ -316,26 +318,30 @@ the WLED presets; then your colours and Save this), **Brightness**, **Temperatur
 bulb's own brightness and paddle). There is no power key in its header: the card's own power switches the
 light or the whole group.
 
-**WLED strips** (a light of the `wled` integration, or `wled: true`) get a WLED pop-up: Presets (the whites, your colours and
-the WLED presets: `preset_entity` or the strip's own preset select), Brightness, then
-- **Gradient**: the strip drawn as 44 LED dots showing the three colour stops across it; tap Colour 1 / 2 / 3 for a small
-  picker (a hue strip, the whites, your colours: the strip follows at once, the stop is sent on release and at most every
-  300 ms while dragging); **Blend** picks how WLED spreads the stops (Color Gradient, Colors 1&2, Colors Only, Color 1);
-  **More palettes** lists every palette (picked through the strip's palette select).
-- **Animation**: a search field, Favourites (Solid, Breathe, Colorloop, Rainbow, Fire 2012, Twinkle, Aurora, when the strip
-  has them) and every effect (Solid first, the running one pressed; `light.turn_on` with `effect`), then **Speed** and
-  **Intensity** (`number.set_value`). The strip preview shimmers while a moving effect runs (not with reduced motion).
-- **Single colour**: the usual Temperature and Colour sliders, folded away until you open them.
+**WLED strips** (a light of the `wled` integration, or `wled: true`) get their own pop-up (1.11.0): the strip's brightness,
+a 44-dot preview and **My looks | Colour | Animation** stay at the top, **Save this look** (and **Stop** while something
+animates) at the bottom; only the middle scrolls.
+- **My looks**: your saved looks as tiles, one tap applies colours, blend or palette, animation, speed, intensity and
+  brightness. **Save this look** keeps what the strip shows now; it is also saved as a WLED preset (ids 150-249), so it
+  appears in the WLED app and in Home Assistant's preset select. **Rename or delete looks** edits them (deleting removes the
+  WLED preset too; renaming changes the tile only). WLED's own presets show as tiles after yours. Looks are stored per Home
+  Assistant user.
+- **Colour** has three screens. **My colours**: Colour 1 / 2 / 3, a colour wheel, that colour's brightness, **Blend** and
+  **Save palette**. **Palettes**: your saved three-colour palettes (hold one to rename or delete it), then the WLED palettes
+  you ticked in the card settings. **Whites**: Candle, Cozy, Clean, Daylight (or your `whites`).
+- **Animation**: the animations you ticked in the card settings (default: Solid, Breathe, Aurora, Pacifica, Candle, Chase,
+  Colorloop, Twinkle, where the strip has them), then **Speed** and **Intensity**.
 
-On a kiosk (`size: kiosk`) the pop-up is two columns that fit the screen: Gradient on the left, Animation on the right (the
-effect list scrolls inside). The palette select and the speed / intensity numbers are found on the light's device.
+In the card editor, **WLED pop-up: animations and palettes** picks both lists (search, drag to order). On a kiosk
+(`size: kiosk`) the pop-up is wider: the wheel sits beside the brightness and Blend, tiles are four across. The palette
+select, preset select and speed / intensity numbers are found on the light's device.
 
 Home Assistant's WLED light only sets colour 1, so the stops and Blend go to WLED's JSON API through a `rest_command` (Home
 Assistant posts it; the card calls `rest_command.wled_json` with `payload` = `{"seg": [{"id": 0, "col": [[r,g,b] x 3],
 "pal": <palette>, "fx": 65, "sx": 0, "ix": 112, "c1": 0, "o1": false, "o2": false, "o3": false, "frz": false}]}`: since 1.6.1 every
 gradient also switches the strip to WLED's still **Palette** effect, the only one that shows the stops as a gradient; picking
 an Animation effect leaves it). Since 1.10.0, while an animation runs a colour pick sends only `col`, `pal` and `frz`, so
-the animation carries on in the new colours (some effects, e.g. rainbows, ignore colours). Without it the Gradient block says "Gradients need the WLED command in Home Assistant". Add it to
+the animation carries on in the new colours (some effects, e.g. rainbows, ignore colours). Without it My colours says that the `wled_json` rest command is needed, and looks cannot be saved. Add it to
 `configuration.yaml` (your strip's address) and restart:
 ```yaml
 rest_command:
@@ -348,14 +354,13 @@ rest_command:
 HA does not report colours 2 and 3. Since 1.6.1 the pop-up reads the strip's real segment back from a REST sensor on the
 same address (`segment_entity`, or found by itself: a sensor whose friendly name starts with the light's, e.g. "TV light
 segment", with `col`, `pal` and `fx` attributes): the stops and the preview show its colours, the pressed Blend key follows
-its palette, a palette another app uploaded (WLED id 72 and up) shows "Custom gradient from another app", and while an
-effect other than Solid / Palette runs the Gradient heading says "Animation running: <effect>" with a **Stop** key that
-switches to the still gradient. After each send the card asks Home Assistant to refresh the sensor
+its palette, a palette another app uploaded shows "Colours set by another app", and while an effect other than Solid /
+Palette runs, a **Stop** key switches to the still colours. After each send the card asks Home Assistant to refresh the sensor
 (`homeassistant.update_entity`). Without the sensor the pop-up shows the colours this browser last sent.
 Since 1.6.2 the pop-up also works on a strip another app painted LED by LED (e.g. the Huey add-on), which leaves WLED's
 segment frozen (`frz`): every gradient send carries `"frz": false`, and when the sensor reports `frz` true an effect,
-palette or preset picked in the pop-up is followed by one `{"seg": [{"id": 0, "frz": false}]}`; while frozen the Colour tab
-shows "Custom gradient from another app" with no Blend key pressed. Add `frz` to the sensor's attributes for that.
+palette or preset picked in the pop-up is followed by one `{"seg": [{"id": 0, "frz": false}]}`; while frozen My colours
+shows "Colours set by another app". Add `frz` to the sensor's attributes for that.
 ```yaml
 rest:
   - resource: "http://192.168.1.50/json/state"
@@ -368,7 +373,7 @@ rest:
 ```
 **Live strip (1.7.0).** With the **Huey** add-on (0.2.0 or newer) installed and started, the
 strip preview in the WLED pop-up (phone, desktop and kiosk) mirrors the strip's real LEDs while the pop-up is open and the
-light is on, with a small **LIVE** beside the Gradient label while frames arrive. Each of the 44 dots shows the nearest
+light is on. Each of the 44 dots shows the nearest
 real LED (a sparkle stays one dot); an LED that is off shows as an empty ring; with reduced motion the preview updates at
 most once a second. The card reaches the add-on the way Home Assistant's own add-on panels do (Supervisor API over the
 Home Assistant connection, an ingress session cookie, a WebSocket to the add-on's `api/live`), so it needs a Home
@@ -397,6 +402,7 @@ entity: light.living_room
 | `glyph` | Jam Calm: the lamp drawn on the name row (`floor`, `table`, `strip`, `pendant`, `bulb`, `string`, `lantern`; default from the name) |
 | `automations` | Jam Calm: `[automation ids]` or `{entity, name?, accent?}` listed in the light pop-up, each with a small switch (violet: the automations kind) |
 | `wled` | `true`: the WLED pop-up for a light Home Assistant does not list under the WLED integration; `false`: never (default: WLED lights get it) |
+| `wled_effects`, `wled_palettes` | WLED (1.11.0): names of the animations / WLED palettes the pop-up shows, in that order (default: eight of each) |
 | `wled_command` | The service that posts WLED's JSON state (default `rest_command.wled_json`) |
 | `palette_entity`, `speed_entity`, `intensity_entity` | WLED: the palette `select` and the speed / intensity `number`s (default: found on the light's device) |
 | `live` | WLED (1.7.0): `false` = the strip preview stays the still gradient (default `true`: live LEDs through the Huey add-on, admin users only) |

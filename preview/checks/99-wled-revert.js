@@ -9,11 +9,6 @@
 //     refill shows the picked colour, no "Animation running" from the stale sensor, and the next pick on another stop sends
 //     the picked colour (1.9.1 sent the preset's old one back); a stale reading of an earlier send of the same burst keeps
 //     the hold; the sensor reporting the sent colours ends it; another app's change after that shows at once;
-//   - the WLED presets stay put: a stop's picker no longer hides the Presets (1.9.1 did, so closing the picker dropped the
-//     preset keys exactly where its hue strip had been and a tap meant for the hue picked a preset): at 320x568, 360x720,
-//     390x844 and 1280x800 every preset key has the same box with the picker open and closed, none of the closed layout's
-//     preset / white / your-colour keys lies under the open picker's hue strip or swatches, and a tap at the hue strip's
-//     place after closing the picker calls nothing.
 // Contract: module.exports = async (page, check) => {}.
 module.exports = async (page, check) => {
   const browser = page.context().browser(), j = x => JSON.stringify(x), errs = [];
@@ -62,34 +57,37 @@ module.exports = async (page, check) => {
     await new Promise(r => setTimeout(r, 600));
     const hs = [...document.querySelectorAll(".jam-sheet-host")]; window.__sr = hs[hs.length - 1].shadowRoot;
     window.__log.length = 0;
-    return !!window.__sr.querySelector(".c-wst");
+    window.__sr.querySelector('[data-key="wl:tab:colour"]').click(); await new Promise(r => setTimeout(r, 250));
+    return !!window.__sr.querySelector(".wx-wheel");
   });
+  // a pick: a tap on the wheel (fx, fy = 0..1 across it)
+  const pick = async (p, fx, fy) => { const b = await box(p, "wl:wheel"); await p.touchscreen.tap(b[0] + b[2] * fx, b[1] + b[3] * fy); await p.waitForTimeout(400); };
   const box = (p, k) => p.evaluate(k => { const b = window.__sr.querySelector(`[data-key="${k}"]`); if (!b) return null; const r = b.getBoundingClientRect(); return r.width ? [r.x, r.y, r.width, r.height].map(Math.round) : null; }, k);
   const boxes = (p, sel) => p.evaluate(sel => [...window.__sr.querySelectorAll(sel)].map(b => { const r = b.getBoundingClientRect(); return r.width ? [b.dataset.key, ...[r.x, r.y, r.width, r.height].map(Math.round)] : null; }).filter(Boolean), sel);
   const tap = async (p, k) => { const b = await box(p, k); if (!b) return false; await p.touchscreen.tap(b[0] + b[2] / 2, b[1] + b[3] / 2); await p.waitForTimeout(250); return true; };
   const log = p => p.evaluate(() => window.__log.splice(0));
-  const swatches = p => p.evaluate(() => [...window.__sr.querySelectorAll(".c-wst .c-wsc")].map(x => x.style.getPropertyValue("--c")));
-  const runNote = p => p.evaluate(() => (window.__sr.querySelector(".c-wrun") || {}).textContent || "");
+  const swatches = p => p.evaluate(() => [...window.__sr.querySelectorAll(".wx-stop .wx-sw")].map(x => x.style.getPropertyValue("--c")));
+  const runNote = p => p.evaluate(() => (window.__sr.querySelector('[data-key="wl:still"]') || {}).textContent || "");
   const sends = L => L.filter(x => x.call === "rest_command.wled_json").map(x => JSON.parse(x.data.payload).seg[0]);
   const other = L => L.filter(x => !["rest_command.wled_json", "homeassistant.update_entity"].includes(x.call)).map(x => x.call + " " + (x.data.option || x.data.effect || ""));
-  const WHITE = "rgb(239,235,225)", PRESET2 = "rgb(200,40,90)";
+  const css = c => `rgb(${c.slice(0, 3).join(",")})`, pale = c => Math.max(...c) - Math.min(...c) <= 12; // the wheel's centre
 
   // ---------- one pick = one call ----------
   {
     const p = await newPage(390, 844);
-    check(await mount(p), "1.9.2 wled one pick: the WLED pop-up opens on the preset Vibes (warm)");
-    await tap(p, "wl:stop1"); await tap(p, "wl:w4000"); await p.waitForTimeout(1200);
+    check(await mount(p), "1.9.2 wled one pick: the Colour tab shows the wheel");
+    await tap(p, "wl:stop1"); await log(p); await pick(p, .5, .5); await p.waitForTimeout(800);
     let L = await log(p);
-    check(sends(L).length === 1 && !other(L).length && j(sends(L)[0].col[1]) === j([239, 235, 225]),
-      `1.9.2 wled one pick: a white = exactly one wled_json send, no select / light / number call (${j({sends: sends(L).map(x => x.col), other: other(L)})})`);
-    const hue = await box(p, "wl:hue"), y = hue[1] + hue[3] / 2;
-    await p.mouse.move(hue[0] + 10, y); await p.mouse.down();
-    for (let i = 1; i <= 15; i++) { await p.mouse.move(hue[0] + 10 + i * (hue[2] - 20) / 15, y); await p.waitForTimeout(100); }
+    check(sends(L).length === 1 && !other(L).length && pale(sends(L)[0].col[1]),
+      `1.9.2 wled one pick: a tap on the wheel = exactly one wled_json send, no select / light / number call (${j({sends: sends(L).map(x => x.col), other: other(L)})})`);
+    const w = await box(p, "wl:wheel"), y = w[1] + w[3] / 2;
+    await p.mouse.move(w[0] + 10, y); await p.mouse.down();
+    for (let i = 1; i <= 15; i++) { await p.mouse.move(w[0] + 10 + i * (w[2] - 20) / 15, y); await p.waitForTimeout(100); }
     await p.mouse.up(); await p.waitForTimeout(1200);
     L = await log(p);
-    const s = L.filter(x => x.call === "rest_command.wled_json"), gaps = s.slice(1).map((x, i) => x.t - s[i].t); // the last gap: the release, sent at once
+    const s = L.filter(x => x.call === "rest_command.wled_json"), gaps = s.slice(1).map((x, i) => x.t - s[i].t);
     check(s.length >= 2 && s.length <= 8 && gaps.slice(0, -1).every(g => g >= 240) && !other(L).length,
-      `1.9.2 wled one pick: a 1.5 s hue drag = at most one send per 300 ms + the release, nothing else (${j({n: s.length, gaps, other: other(L)})})`);
+      `1.9.2 wled one pick: a 1.5 s drag = at most one send per 300 ms + the release, nothing else (${j({n: s.length, gaps, other: other(L)})})`);
     await p.close();
   }
 
@@ -97,56 +95,30 @@ module.exports = async (page, check) => {
   {
     const p = await newPage(390, 844);
     await mount(p);
-    await tap(p, "wl:stop1"); await tap(p, "wl:w4000");
+    await tap(p, "wl:stop1"); await log(p); await pick(p, .5, .5);
+    const first = sends(await log(p))[0].col[1];
     await p.waitForTimeout(7000); // past 1.9.1's 6 s; the sensor still reports the preset
     await p.evaluate(() => window.__nudge()); await p.waitForTimeout(200);
     const at7 = await swatches(p), note7 = await runNote(p);
-    check(at7[1] === WHITE && !!note7, `1.9.2 wled hold: 7 s after a pick with the sensor still on the preset, a refill shows the picked colour, the preset still running (${j({at7, note7})})`);
-    await log(p); // the first pick's send
-    await tap(p, "wl:stop2"); await tap(p, "wl:w2200"); await p.waitForTimeout(800);
+    check(at7[1] === css(first) && !!note7, `1.9.2 wled hold: 7 s after a pick with the sensor still on the preset, a refill shows the picked colour, the animation still running (${j({at7, note7})})`);
+    await tap(p, "wl:stop2"); await pick(p, .5, .5); await p.waitForTimeout(600);
     let L = await log(p);
     const s2 = sends(L);
-    check(s2.length === 1 && j(s2[0].col[1]) === j([239, 235, 225]) && !other(L).length,
+    check(s2.length === 1 && j(s2[0].col[1]) === j(first) && !other(L).length,
       `1.9.2 wled hold: the next pick on another stop sends the picked colour, not the preset's old one (${j({cols: s2.map(x => x.col), other: other(L)})})`);
-    // a stale reading of the burst's first send keeps the hold on the last one
-    await p.evaluate(() => { const d = window.__dev.seg; window.__poll({...d, col: [d.col[0], [239, 235, 225], [255, 0, 0]]}); }); await p.waitForTimeout(200);
+    await p.evaluate(() => { const d = window.__dev.seg; window.__poll({...d, col: [d.col[0], d.col[1], [255, 0, 0]]}); }); await p.waitForTimeout(200);
     const mid = await swatches(p);
-    check(mid[2] !== "rgb(255,0,0)" && mid[1] === WHITE, `1.9.2 wled hold: a reading of an earlier send of the same burst keeps the last one (${j(mid)})`);
+    check(mid[2] === css(s2[0].col[2]) && mid[1] === css(first), `1.9.2 wled hold: a reading of an earlier send of the same burst keeps the last one (${j(mid)})`);
     await p.evaluate(() => window.__poll()); await p.waitForTimeout(200);
-    const agreed = await p.evaluate(() => ({held: !!window.__c._wlHeld, sw: [...window.__sr.querySelectorAll(".c-wst .c-wsc")].map(x => x.style.getPropertyValue("--c"))}));
-    check(!agreed.held && agreed.sw[1] === WHITE, `1.9.2 wled hold: the sensor reporting the sent colours ends the hold, the stops stay (${j(agreed)})`);
+    const agreed = await p.evaluate(() => ({held: !!window.__c._wlHeld, sw: [...window.__sr.querySelectorAll(".wx-stop .wx-sw")].map(x => x.style.getPropertyValue("--c"))}));
+    check(!agreed.held && agreed.sw[1] === css(first), `1.9.2 wled hold: the sensor reporting the sent colours ends the hold, the stops stay (${j(agreed)})`);
     await p.evaluate(() => window.__poll({col: [[10, 20, 30], [40, 50, 60], [70, 80, 90]], pal: 4, fx: 65, sx: 0, ix: 112})); await p.waitForTimeout(200);
     const app = await swatches(p);
     check(app[1] === "rgb(40,50,60)", `1.9.2 wled hold: another app's change after that shows at once (${j(app)})`);
-    // another app changes the strip while a send is still unconfirmed: that change wins
-    await tap(p, "wl:w4000"); await p.waitForTimeout(500);
+    await tap(p, "wl:stop0"); await pick(p, .5, .5);
     await p.evaluate(() => window.__poll({col: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], pal: 6, fx: 115, sx: 54, ix: 10})); await p.waitForTimeout(200);
     const other2 = await swatches(p);
     check(other2[1] === "rgb(4,5,6)", `1.9.2 wled hold: a change by another app after the send ends the hold (${j(other2)})`);
-    await log(p);
-    await p.close();
-  }
-
-  // ---------- the WLED presets stay put ----------
-  for (const [w, h] of [[320, 568], [360, 720], [390, 844], [1280, 800]]) {
-    const at = `1.9.2 wled presets ${w}x${h}`;
-    const p = await newPage(w, h);
-    await mount(p);
-    const SERVICE = '[data-key^="p:"], .c-prs [data-key^="w"], .c-prs [data-key^="y"], [data-key="save"]';
-    const closed = await boxes(p, SERVICE), pClosed = closed.filter(x => x[0].startsWith("p:"));
-    await tap(p, "wl:stop1");
-    const pOpen = (await boxes(p, '[data-key^="p:"]')), pick = await boxes(p, '.c-wpk [data-key]');
-    const hit = (a, b) => a[1] < b[1] + b[3] && b[1] < a[1] + a[3] && a[2] < b[2] + b[4] && b[2] < a[2] + a[4];
-    const under = closed.filter(k => pick.some(q => hit(k, q))).map(k => k[0]);
-    check(pClosed.length === PRESETS.length && j(pOpen) === j(pClosed), `${at}: every WLED preset key has the same box with the picker open (${j({closed: pClosed.map(x => x.slice(0, 3)), open: pOpen.map(x => x.slice(0, 3))})})`);
-    check(pick.length >= 3 && !under.length, `${at}: no preset / white / your-colour key of the closed layout lies under the open picker (${j(under)})`);
-    const hue = await box(p, "wl:hue"), x = hue[0] + hue[2] * .3, y = hue[1] + hue[3] / 2;
-    await p.touchscreen.tap(x, y); await p.waitForTimeout(400);
-    await tap(p, "wl:stop1"); // closes the picker
-    await p.touchscreen.tap(x, y); await p.waitForTimeout(400);
-    await p.touchscreen.tap(hue[0] + hue[2] * .7, y); await p.waitForTimeout(400);
-    const L = await log(p);
-    check(!other(L).length && sends(L).length >= 1, `${at}: after the picker closes, taps where its hue strip was pick no preset, white or colour (${j({sends: sends(L).length, other: other(L)})})`);
     await p.close();
   }
   check(!errs.length, `1.9.2 wled: no page errors (${j(errs.slice(0, 3))})`);

@@ -72,8 +72,8 @@ module.exports = async (page, check) => {
     const sample = () => p.evaluate(() => { const st = window.__sr.querySelector(".c-wls"); return {live: st.classList.contains("c-wlv"), dots: [...st.children].map(d => getComputedStyle(d).backgroundColor)}; });
     let s = await sample();
     check(s.live && s.dots.every(x => x === FRAME), `1.9.1 wled drag: before a pick the live frame paints the strip (${j({live: s.live, d: s.dots[0]})})`);
-    await p.evaluate(async () => { window.__sr.querySelector('[data-key="wl:stop1"]').click(); await new Promise(r => setTimeout(r, 300)); });
-    const r = await p.evaluate(() => { const b = window.__sr.querySelector('[data-key="wl:hue"]').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; });
+    await p.evaluate(async () => { for (const k of ["wl:tab:colour", "wl:stop1"]) { window.__sr.querySelector(`[data-key="${k}"]`).click(); await new Promise(r => setTimeout(r, 300)); } });
+    const r = await p.evaluate(() => { const b = window.__sr.querySelector('[data-key="wl:wheel"]').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; });
     const y = r[1] + r[3] / 2, during = [];
     await p.mouse.move(r[0] + 20, y); await p.mouse.down();
     for (let i = 1; i <= 12; i++) { await p.mouse.move(r[0] + 20 + i * (r[2] - 40) / 20, y); await p.waitForTimeout(60); during.push(await sample()); }
@@ -87,7 +87,7 @@ module.exports = async (page, check) => {
     s = await sample();
     check(s.live && s.dots.every(x => x === FRAME), `1.9.1 wled drag: the live frame comes back ~1.5 s after the last send (${j({live: s.live, d: s.dots[22]})})`);
     // a white picked, the live frame back, then the frames stop: the still preview = the picked colours (the picker's work)
-    await p.evaluate(async () => { window.__sr.querySelector('[data-key="wl:w2200"]').click(); await new Promise(r => setTimeout(r, 150)); });
+    await p.evaluate(async () => { window.__sr.querySelector('[data-key="wl:wheel"]').focus(); window.__sr.querySelector('[data-key="wl:wheel"]').dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft", bubbles: true})); await new Promise(r => setTimeout(r, 500)); });
     const picked = await sample();
     await p.waitForTimeout(1900);
     await p.evaluate(() => { clearInterval(window.__fr); window.__emit({t: "off"}); });

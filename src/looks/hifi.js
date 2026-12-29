@@ -419,12 +419,12 @@
      effects, the grid and the palette list filling the height left and scrolling inside. Kiosk pop-ups keep their layout. */
   function lightPop(card) {
     const c = card._config, h = card._hass, name = card._name();
-    card._loadColors();
+    const wled = !card._memberIds(stateObj(h, c.entity)).length && card._wled && card._wled();
+    if (wled) { card._wlTab = card._wlMode = card._wlStop = card._wlPanel = card._wlEdit = card._wlScroll = null; }
+    card._loadColors(!!wled); // a WLED pop-up reads again: looks saved on another device come in
     // the saved colours arrive from the user data a moment later: refill once they are in
     if (typeof LIGHT_COLORS_LOAD !== "undefined" && LIGHT_COLORS_LOAD) LIGHT_COLORS_LOAD.then(() => Promise.resolve().then(() => fillPop(card)));
     card._selReset(); // a group's pop-up opens with every member selected (never saved)
-    const wled = !card._memberIds(stateObj(h, c.entity)).length && card._wled && card._wled();
-    if (wled) card._wlStop = card._wlMore = card._wlOne = card._wlTab = null; // the WLED parts open closed, on Colour (never saved)
     popup(card, {kicker: lightKick(card, stateObj(h, c.entity)), title: name, keys: [], kiosk: c.size === "kiosk", cls: "lpop" + (wled ? " wled" : ""),
       fill: (body, api) => lightPopBody(card, body, api), onClose: () => { card._selReset(); card._wlLiveDraw = null; if (card._wlLiveSync) card._wlLiveSync(false); }});
   }
@@ -567,257 +567,24 @@
     const lo = rng("min_color_temp_kelvin", Math.max) || 2000, hi = rng("max_color_temp_kelvin", Math.min) || 6500;
     return hi > lo ? [lo, hi] : [Number(a.min_color_temp_kelvin) || 2000, Number(a.max_color_temp_kelvin) || 6500];
   }
-  /* ---------- WLED pop-up parts (2026-12-01): Gradient (the strip preview, three stops, Blend palettes, More palettes) and
-     Animation (effect search + grid, Favourites, Speed / Intensity). The card (jam-light _wled / _wlStops / _wlSend) finds the
-     sibling entities and sends WLED's JSON state through the HA command (rest_command.wled_json: HA's WLED light only sets
-     colour 1). The strip preview: 44 LED dots, each one flat colour, the stops mixed in linear RGB the way the Blend palette
-     spreads them; it shimmers gently while a moving effect runs (none with reduced motion). 1.7.0: while the Huey add-on
-     streams the strip's real LEDs (jam-light _wlLive*), the dots show them and LIVE shows beside the Gradient label. ---------- */
-  const WL_LEDS = 44, WL_HOLD = 2500, WL_PICK = 1500;
-  const WL_BLENDS = ["* Color Gradient", "* Colors 1&2", "* Colors Only", "* Color 1"];
-  const WL_BLEND_IDX = {"* Color 1": 2, "* Colors 1&2": 3, "* Color Gradient": 4, "* Colors Only": 5}; // WLED's own order, without a palette select
-  const WL_FAVS = ["Solid", "Breathe", "Colorloop", "Rainbow", "Fire 2012", "Twinkle", "Aurora"];
-  const unlin = v => 255 * (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055);
-  const mixLin = (a, b, t) => a.map((v, i) => Math.round(Math.max(0, Math.min(255, unlin(lin(v) * (1 - t) + lin(b[i]) * t)))));
-  /* The 44 LED colours for the three stops under a Blend palette (any other palette: the three-stop gradient). */
-  function wlLeds(col, blend) {
-    const out = [];
-    for (let i = 0; i < WL_LEDS; i++) {
-      const x = i / (WL_LEDS - 1);
-      out.push(blend === "* Color 1" ? col[0] : blend === "* Colors Only" ? col[Math.min(2, Math.floor(x * 3))]
-        : blend === "* Colors 1&2" ? mixLin(col[0], col[1], x) : x <= .5 ? mixLin(col[0], col[1], x * 2) : mixLin(col[1], col[2], x * 2 - 1));
+  /* The WLED pop-up is drawn in src/looks/hifi-wled.js. */
+  const WLPOP = hifiWled({ce, C, key, lab, fader, toneRow, fillPop, whiteOf, dead, lin});
+  function autoBlk(card) {
+    const c = card._config, h = card._hass;
+    const autos = (Array.isArray(c.automations) ? c.automations : []).map(x => (typeof x === "string" ? {entity: x} : x)).filter(x => x && /^automation\./.test(x.entity || ""));
+    if (!autos.length) return null;
+    const lst = ce("div", "cw lst");
+    for (const x of autos) {
+      const st = stateObj(h, x.entity), aon = !!st && st.state === "on", aoff = dead(st);
+      const lt = st && st.attributes.last_triggered ? Date.parse(st.attributes.last_triggered) : NaN;
+      const word = aoff ? OFFLINE : !aon ? "Not running" : isFinite(lt) ? "Last ran " + (Date.now() - lt < 864e5 ? clock(new Date(lt), h) : since({last_changed: st.attributes.last_triggered}, h)) : "Running";
+      const row = ce("div", "lr"), t = ce("span");
+      t.append(ce("span", "nm", x.name || friendly(h, x.entity)), ce("span", "wd", word));
+      row.append(t, jamSwitch({on: aon, offline: aoff, kind: "auto", accent: x.accent, label: `${x.name || friendly(h, x.entity)}`,
+        onToggle: nv => jamCall(card, card._hass, "automation", nv ? "turn_on" : "turn_off", {entity_id: x.entity})}));
+      lst.append(row);
     }
-    return out;
-  }
-  const pk0 = i => i === 0 || i === 1 || i === 2; // a stop picker is open
-  const wlHeld = (h, key) => (h && Date.now() - h.t < WL_HOLD ? h[key] : undefined);
-  /* What the pop-up shows of the WLED device now: palette (name, options, index of a name), effect, speed, intensity.
-     1.6.1, with a segment sensor (card._wlSeg: the strip's real segment 0): the palette from its pal (custom = a palette
-     another app uploaded, id >= 72: no name, a quiet note), run = the animation running instead of the still gradient
-     (fx not 0 / 65, while on: the light's effect name, else "effect <fx>"); what was just sent wins until the sensor reports
-     it or another change (card._wlHold, 1.9.2; a palette / effect picked here: 2.5 s).
-     1.6.2: a frozen segment (frz true: another app painted the LEDs one by one) counts as custom too (the note, no Blend key
-     pressed, the stops still its col) and runs no animation (fx no longer drives the LEDs). */
-  const WL_STILL_FX = [0, 65], WL_CUSTOM = 72;
-  function wlNow(card, wl, s) {
-    const h = card._hass, ps = wl.palette && stateObj(h, wl.palette), ok = x => !!x && !dead({state: x.state === "unknown" ? "x" : x.state});
-    const opts = ok(ps) && Array.isArray(ps.attributes.options) ? ps.attributes.options.map(String) : [];
-    const seg = card._wlSeg ? card._wlSeg() : null, sent = card._wlHold ? card._wlHold() : null; // 1.9.2: held until the readback agrees
-    const palHeld = wlHeld(card._wlPal, "name"), palN = sent && sent.pal != null ? sent.pal : seg ? seg.pal : null;
-    const frozen = !!(seg && seg.frz) && !sent && palHeld == null;
-    const custom = frozen || (palHeld == null && palN != null && palN >= WL_CUSTOM);
-    // 1.9.3: HA lists a WLED palette select alphabetically, so an option's position is not WLED's palette id. Only the
-    // built-in ids are known (WL_BLEND_IDX); any other palette takes its name from the select's state.
-    const nameAt = i => Object.keys(WL_BLEND_IDX).find(k => WL_BLEND_IDX[k] === i) || (i === 0 ? "Default" : i === 1 ? "* Random Cycle" : ok(ps) ? String(ps.state) : "");
-    const pal = palHeld ?? (palN != null ? (custom ? "" : nameAt(palN)) : ok(ps) ? String(ps.state) : "");
-    const idx = name => (opts.length && !opts.includes(name) ? -1 : WL_BLEND_IDX[name] ?? -1); // WLED's id, never the option position
-    const a = (s && s.attributes) || {}, on = !!s && s.state === "on", fx = wlHeld(card._wlFx, "name") ?? (on ? String(a.effect || "") : "");
-    const still = n => ["solid", "palette"].includes(lc(n));
-    let run = null;
-    if (seg && on) {
-      const fxT = wlHeld(card._wlFx, "t"); // an effect picked here vs a gradient just sent: the newer one
-      if (fxT != null && !(sent && sent.t >= fxT)) run = still(fx) ? null : fx;
-      else if ((!sent || sent.fx == null) && !frozen && !WL_STILL_FX.includes(seg.fx)) run = a.effect && !still(a.effect) ? String(a.effect) : "effect " + seg.fx;
-    }
-    const num = (id, held) => { const n = id && stateObj(h, id), v = wlHeld(held, "v"); return v != null ? v : ok(n) && isFinite(Number(n.state)) ? Math.round(Number(n.state)) : null; };
-    const attr = (id, k, d) => { const n = id && stateObj(h, id); return n && isFinite(Number(n.attributes[k])) ? Number(n.attributes[k]) : d; };
-    return {pal, opts, idx, fx, custom, run, list: Array.isArray(a.effect_list) ? a.effect_list.map(String) : [],
-      moving: seg ? run != null : on && !!fx && !still(fx), // the preview shimmers: the segment's effect, else the light's
-      speed: num(wl.speed, card._wlNums && card._wlNums.speed), intensity: num(wl.intensity, card._wlNums && card._wlNums.intensity),
-      numMin: id => attr(id, "min", 0), numMax: id => attr(id, "max", 255)};
-  }
-  function wlStrip(col, blend, moving, off) {
-    const st = ce("div", "wls" + (moving ? " wmv" : "") + (off ? " woff" : ""));
-    st.setAttribute("role", "img"); st.setAttribute("aria-label", "Strip preview");
-    wlLeds(col, blend).forEach((c, i) => { const d = ce("i"); d.style.setProperty("--c", rgbCss(c)); d.style.setProperty("--i", String(i)); st.append(d); });
-    return st;
-  }
-  /* 1.7.0, the live strip: hex = "RRGGBB" per real LED; each of the 44 dots shows the LED nearest its centre (no averaging,
-     so a sparkle stays one crisp dot), its colour as sent (brightness included); an LED that is off (000000) = the empty
-     ring. No shimmer, no transition: the frames are the animation. */
-  function wlLivePaint(strip, hex) {
-    const n = Math.floor(hex.length / 6), ds = strip.children, D = ds.length;
-    strip.classList.add(C("wlv")); strip.classList.remove(C("wmv"), C("woff"));
-    for (let i = 0; i < D; i++) {
-      const k = Math.min(n - 1, Math.floor((i + .5) * n / D)), x = hex.substr(k * 6, 6), off = x === "000000";
-      ds[i].classList.toggle(C("wl0"), off);
-      if (!off) ds[i].style.setProperty("--c", "#" + x);
-    }
-  }
-  function wlRepaint(strip, col, blend) { const L = wlLeds(col, blend); [...strip.children].forEach((d, i) => d.style.setProperty("--c", rgbCss(L[i]))); }
-  /* Gradient: the strip, the three stops (tap one: the compact picker, a hue strip plus whites and your colours), Blend, More
-     palettes. Without the WLED command in HA only a quiet line (and More palettes, which goes through the select). */
-  function wlGradient(card, wl, s, now) {
-    const c = card._config, kio = c.size === "kiosk", on = !!s && s.state === "on";
-    if (!kio && card._wlOne) {
-      // Single colour open (2026-12-02, so it fits a phone): the gradient folds into one closed row; a tap brings it back and
-      // closes Single colour (one of the two open at a time)
-      const box = ce("div", "blk wlg wgc"), b = ce("button", "k wdis"); b.type = "button"; b.dataset.key = "wl:grad"; b.setAttribute("aria-expanded", "false");
-      b.append(ce("span", "kl", "Gradient"), ce("span", "chev", "+"));
-      b.addEventListener("click", e => { e.stopPropagation(); card._wlOne = false; fillPop(card); });
-      box.append(b);
-      return box;
-    }
-    const box = blk(wl.hasCmd ? null : "Gradient"); box.classList.add(C("wlg"));
-    let liveEl = null;
-    if (wl.hasCmd) {
-      // the heading: "Gradient", the LIVE kicker (1.7.0: shown while live frames arrive; its space always kept, so nothing
-      // moves), and 1.6.1's quiet line while an animation runs on the strip instead of the gradient (the next gradient tap
-      // sends the still Palette effect)
-      const gh = ce("div", "bh wlh" + (now.run ? " wgh" : ""));
-      liveEl = ce("span", "lab wlive", "Live");
-      gh.append(lab("Gradient"), liveEl);
-      if (now.run) { const n = ce("span", "note wrun", "Animation running: " + now.run); n.title = n.textContent; gh.append(n); }
-      box.append(gh);
-    }
-    let more = null;
-    if (wl.palette && now.opts.length) {
-      more = key("More palettes", null, () => { card._wlMore = !card._wlMore; card._wlStop = null; fillPop(card); }, {key: "wl:more", cls: "wmore"});
-      more.setAttribute("aria-expanded", String(!!card._wlMore));
-    }
-    if (!wl.hasCmd) {
-      box.append(ce("span", "note wnote", "Gradients need the wled_json rest command in Home Assistant — see the WLED section of the Jam Cards README"));
-      if (more) { const bh = ce("div", "bh wbh"); bh.append(ce("span"), more); box.append(bh); }
-    } else {
-      const col = card._wlStops(), blend = WL_BLENDS.includes(now.pal) ? now.pal : "* Color Gradient";
-      const moving = now.moving && motionOn();
-      const strip = wlStrip(col, blend, moving, !on);
-      // 1.7.0: the live frame (card._wlLiveLeds) stands in for the still preview while frames arrive; the card repaints
-      // through _wlLiveDraw on each frame, no redraw of the pop-up
-      // 1.9.1: no live frame while a stop is dragged and for WL_PICK ms after the last send (the frames lag the sends and are
-      // brightness-scaled, so they fought the colour being picked); the still preview then shows `shown` = the picker's work
-      let shown = col;
-      const live = () => {
-        const hex = card._wlLiveLeds ? card._wlLiveLeds() : null, hd = card._wlHeld;
-        const picking = !!card._cmDrag || !!(hd && Date.now() - hd.t < WL_PICK);
-        if (hex && !picking) wlLivePaint(strip, hex);
-        else if (strip.classList.contains(C("wlv"))) { strip.classList.remove(C("wlv")); strip.classList.toggle(C("wmv"), moving); strip.classList.toggle(C("woff"), !on); for (const d of strip.children) d.classList.remove(C("wl0")); wlRepaint(strip, shown, blend); }
-        liveEl.classList.toggle(C("wlon"), !!hex && !picking);
-      };
-      card._wlLiveDraw = live;
-      live();
-      const stopPal = () => { const i = now.idx(blend); return i >= 0 ? i : undefined; }; // a stop keeps a Blend palette, else Color Gradient
-      const sendCol = nc => card._wlSend(nc, stopPal());
-      const stops = ce("div", "wst"); stops.setAttribute("role", "group"); stops.setAttribute("aria-label", "Gradient stops");
-      const sws = [];
-      col.forEach((rgb, i) => {
-        const k = key("", null, () => { card._wlStop = card._wlStop === i ? null : i; card._wlMore = false; fillPop(card); }, {key: "wl:stop" + i, cls: "wsk", aria: `Colour ${i + 1}`});
-        k.setAttribute("aria-expanded", String(card._wlStop === i));
-        const sw = ce("i", "wsc"); sw.style.setProperty("--c", rgbCss(rgb)); sw.setAttribute("aria-hidden", "true"); sws.push(sw);
-        k.append(sw, ce("span", "kl", kio ? `Colour ${i + 1}` : String(i + 1))); stops.append(k); // a phone: the swatch + its number (aria-label "Colour N"), never truncated
-      });
-      box.append(strip, stops);
-      const si = card._wlStop;
-      if (pk0(si)) {
-        // the compact picker: the hue strip (live on the preview; sent at most every 300 ms while dragging and on release),
-        // then the whites and your colours (one tap = one call)
-        const pk = ce("div", "wpk"); pk.setAttribute("role", "group"); pk.setAttribute("aria-label", `Colour ${si + 1}`);
-        const [h0] = hueOf(col[si]), work = col.map(x => x.slice());
-        shown = work;
-        const show = rgb => { work[si] = rgb; sws[si].style.setProperty("--c", rgbCss(rgb)); live(); wlRepaint(strip, work, blend); };
-        const sendWork = () => sendCol(work.map(x => x.slice()));
-        let r = null;
-        r = toneRow("Hue", fader({card, orient: "h", cls: "tone", key: "wl:hue", value: h0, max: 360, step: 1, page: 10, thumb: 18,
-          label: `Colour ${si + 1} hue`, text: v => `${v} degrees`, capText: () => "", live: sendWork, commit: sendWork,
-          onShow: (v, user) => { if (r) r.v.textContent = v + "°"; if (user) show(hsvRgb(v, 100)); }}));
-        r.v.textContent = h0 + "°"; r.f.style.setProperty("--trk", hueTrack(100));
-        const sw = ce("div", "yc wsws"); sw.setAttribute("role", "group"); sw.setAttribute("aria-label", "Whites and your colours");
-        const whs = Array.isArray(c.whites) && c.whites.length ? c.whites : (typeof LIGHT_WHITES !== "undefined" && LIGHT_WHITES) || [{name: "Cozy", kelvin: 2200}, {name: "Clean", kelvin: 4000}];
-        const swatch = (rgb, aria, k) => {
-          const b = key("", null, () => { show(rgb); sendWork(); }, {aria, key: k});
-          const d = ce("i", "swin"); d.style.setProperty("--c", rgbCss(rgb)); b.prepend(d); return b;
-        };
-        for (const w of whs) sw.append(swatch(whiteOf(w.kelvin), `${w.name} white`, "wl:w" + w.kelvin)); // the whites as drawn everywhere
-        const saved = (typeof LIGHT_COLORS !== "undefined" && LIGHT_COLORS) || [];
-        saved.slice(-4).forEach((x, i) => sw.append(swatch((fullRgb(x) || x).slice(0, 3).map(v => Math.round(Number(v))), "Your colour " + (i + 1), "wl:y" + i)));
-        pk.append(r.t, r.f, sw);
-        box.append(pk);
-      }
-      // Blend: the palettes that use the stops (WLED's built-in names and ids)
-      const bl = ce("div", "wbl"); bl.setAttribute("role", "group"); bl.setAttribute("aria-label", "Blend");
-      for (const name of WL_BLENDS) {
-        const i = now.idx(name), short = name.replace(/^\*\s*/, "");
-        if (i < 0) continue;
-        bl.append(key(short, null, () => { card._wlPal = {name, t: Date.now()}; card._wlSend(card._wlStops(), i); fillPop(card); },
-          {key: "wl:b" + i, pressed: now.pal === name, aria: "Blend: " + short}));
-      }
-      // the whole palette list stands in for the four Blend chips while it is open; on a kiosk the stop picker does too (the
-      // Echo's 601px)
-      const bh = ce("div", "bh wbh"), full = !!(more && card._wlMore);
-      bh.append(lab(full ? "All palettes" : "Blend"));
-      if (now.custom && !full) bh.append(ce("span", "note wcus", "Gradient set by another app — pick colours to take over")); // 1.6.1: no Blend key pressed (1.6.2: also frozen)
-      if (now.run && !full) {
-        // colour picks recolour a running animation; this key is the way back to the still gradient
-        const i = now.idx(WL_BLENDS.includes(now.pal) ? now.pal : "* Color Gradient");
-        const stop = key("Stop", null, () => { card._wlFx = null; card._wlSend(card._wlStops(), i >= 0 ? i : undefined, true); fillPop(card); }, {key: "wl:still", cls: "wmore", aria: "Stop the animation, show a still gradient"});
-        const ks = ce("span", "wks"); ks.style.cssText = "display:flex;gap:8px;margin-left:auto"; ks.append(stop, more || ""); bh.append(ks);
-      } else bh.append(more || ce("span"));
-      if (!(kio && pk0(si))) box.append(bh);
-      if (!full && !(kio && pk0(si))) box.append(bl);
-    }
-    if (more && card._wlMore) {
-      const pl = ce("div", "wpl"); pl.setAttribute("role", "group"); pl.setAttribute("aria-label", "Palettes"); pl.dataset.scroll = "pal";
-      for (const o of now.opts) pl.append(key(o, null, () => { card._wlPal = {name: o, t: Date.now()}; jamCall(card, card._hass, "select", "select_option", {entity_id: wl.palette, option: o}); card._wlUnfreeze(); fillPop(card); },
-        {key: "wl:p:" + o, pressed: now.pal === o}));
-      box.append(pl);
-    }
-    return box;
-  }
-  /* Animation: the search field, Favourites, the effect grid (Solid first, the running one pressed; scrolls inside its block),
-     Speed and Intensity (number.set_value through the fader's throttle). */
-  function wlAnimation(card, wl, s, now) {
-    const c = card._config, box = blk("Animation"); box.classList.add(C("wan"));
-    const pickFx = name => { card._wlFx = {name, t: Date.now()}; jamCall(card, card._hass, "light", "turn_on", {entity_id: c.entity, effect: name}); card._wlUnfreeze(); fillPop(card); };
-    const has = new Set(now.list), cur = lc(now.fx);
-    if (now.list.length) {
-      const q = ce("input", "wq"); q.type = "search"; q.placeholder = "Search effects"; q.setAttribute("aria-label", "Search effects");
-      q.dataset.key = "wl:q"; q.value = card._wlQ || ""; q.autocomplete = "off"; q.spellcheck = false;
-      q.addEventListener("focus", () => { const n = q.value.length; try { q.setSelectionRange(n, n); } catch (e) { /* ignore */ } });
-      const fav = ce("div", "wfv"); fav.setAttribute("role", "group"); fav.setAttribute("aria-label", "Favourites");
-      for (const f of WL_FAVS) if (has.has(f)) fav.append(key(f, null, () => pickFx(f), {key: "wl:f:" + f, pressed: cur === lc(f)}));
-      const grid = ce("div", "wfx"); grid.setAttribute("role", "group"); grid.setAttribute("aria-label", "Effects"); grid.dataset.scroll = "fx";
-      const list = has.has("Solid") ? ["Solid", ...now.list.filter(x => x !== "Solid")] : now.list.slice();
-      for (const name of list) grid.append(key(name, null, () => pickFx(name), {key: "wl:e:" + name, pressed: cur === lc(name)}));
-      const none = ce("span", "note wnote", "No effect with that name"); none.hidden = true;
-      const filter = () => {
-        const t = lc(q.value.trim()); let n = 0;
-        for (const b of grid.children) { const hit = !t || lc(b.textContent).includes(t); b.hidden = !hit; if (hit) n++; }
-        none.hidden = n > 0;
-      };
-      q.addEventListener("input", () => { card._wlQ = q.value; filter(); });
-      q.addEventListener("keydown", e => e.stopPropagation()); // typing stays in the field
-      filter();
-      box.append(q);
-      if (fav.childElementCount) box.append(fav);
-      box.append(grid, none);
-    }
-    const sp = ce("div", "wsp");
-    for (const [k, id, name] of [["speed", wl.speed, "Speed"], ["intensity", wl.intensity, "Intensity"]]) {
-      const v0 = now[k];
-      if (!id || v0 == null) continue;
-      const send = v => { card._wlNums = Object.assign({}, card._wlNums, {[k]: {v, t: Date.now()}}); jamCall(card, card._hass, "number", "set_value", {entity_id: id, value: v}); };
-      let r = null;
-      r = toneRow(name, fader({card, orient: "h", cls: c.size === "kiosk" ? "sm" : "thin", key: "wl:" + k, value: v0, min: now.numMin(id), max: now.numMax(id), lit: true, alwaysLit: true, step: 5, page: 25,
-        label: name, text: v => String(v), capText: v => String(v), live: send, commit: send, onShow: v => { if (r) r.v.textContent = String(v); }}));
-      r.v.textContent = String(v0);
-      const one = ce("div", "wsl"); one.append(r.t, r.f); sp.append(one);
-    }
-    if (sp.childElementCount) box.append(sp);
-    return box.childElementCount > 1 ? box : null;
-  }
-  /* Temperature and Colour (the single-colour controls) in one disclosure, closed by default for a WLED light. */
-  function wlOne(card, kids) {
-    const box = ce("div", "blk wone"), open = !!card._wlOne;
-    const b = ce("button", "k wdis"); b.type = "button"; b.dataset.key = "wl:one"; b.setAttribute("aria-expanded", String(open));
-    b.append(ce("span", "kl", "Single colour"), ce("span", "chev", open ? "−" : "+"));
-    b.addEventListener("click", e => {
-      e.stopPropagation(); card._wlOne = !card._wlOne;
-      if (card._wlOne && card._config.size !== "kiosk") card._wlStop = card._wlMore = null; // not a kiosk: the gradient folds away
-      fillPop(card);
-    });
-    box.append(b);
-    if (open) box.append(...kids);
-    return box;
+    return blk("Automations", lst);
   }
   function lightPopBody(card, body, api) {
     const c = card._config, h = card._hass, s = stateObj(h, c.entity), kio = c.size === "kiosk";
@@ -835,11 +602,23 @@
     // with nothing selected the controls dim and take no input (inert) under the hint
     const aim = n => { if (none) { n.classList.add(C("nosel")); n.setAttribute("aria-disabled", "true"); n.inert = true; } return n; };
     const parts = [];
-    // WLED (2026-12-01): a strip on the wled platform (or `wled: true`) adds Gradient and Animation; Temperature and Colour go
-    // into one "Single colour" disclosure (closed by default). Kiosk: Presets, Brightness, Gradient left; Animation right.
+    // WLED (1.11.0): a single strip has its own pop-up (hifi-wled.js): Strip brightness, then My looks | Colour | Animation
     const wl = !grp && card._wled ? card._wled() : null;
-    // 1.7.0: the live strip (card._wlLiveSync): a socket while this WLED pop-up with its strip preview is open and the light on
+    // 1.7.0: the live strip (card._wlLiveSync): a socket while this WLED pop-up is open and the light on
     if (card._wlLiveSync) card._wlLiveSync(!!wl && wl.hasCmd && s.state === "on");
+    if (wl) {
+      const bright = c.show_brightness !== false && lightDims(s) ? blk("Strip", fader({card, orient: "h", value: card._selPct(s), lit: on, color: col, cls: kio ? "big" : "thin",
+        label: "Brightness", live: setPct, commit: setPct})) : null;
+      WLPOP.body(card, body, s, wl, {bright, autos: kio ? null : autoBlk(card)});
+      // only the middle scrolls: a refill (any state update) keeps where it was
+      const keep = card._wlScroll = card._wlScroll || {};
+      for (const n of body.querySelectorAll("[data-scroll]")) {
+        const k = n.dataset.scroll;
+        if (keep[k]) n.scrollTop = keep[k];
+        n.addEventListener("scroll", () => { keep[k] = n.scrollTop; }, {passive: true});
+      }
+      return;
+    }
     // the member chips (and the hint) open the pop-up under the title; kiosk: at the top of the left column, so the two
     // columns still fit the Echo's 601px
     if (grp) {
@@ -869,11 +648,11 @@
       }
       whEl = aim(wh);
     }
-    const pent = c.preset_entity || (wl && wl.preset), ps = pent && stateObj(h, pent);
+    const pent = c.preset_entity, ps = pent && stateObj(h, pent);
     if (ps && !dead({state: ps.state === "unknown" ? "x" : ps.state}) && Array.isArray(ps.attributes.options)) {
       // WLED presets: one key per option of the select (the one running presses in); the light's own select, never dimmed
       const g = ce("div", "chips3"); g.setAttribute("role", "group"); g.setAttribute("aria-label", "WLED presets");
-      for (const o of ps.attributes.options) g.append(key(o, null, () => { jamCall(card, card._hass, "select", "select_option", {entity_id: pent, option: o}); if (wl && card._wlUnfreeze) card._wlUnfreeze(); },
+      for (const o of ps.attributes.options) g.append(key(o, null, () => { jamCall(card, card._hass, "select", "select_option", {entity_id: pent, option: o}); },
         {pressed: lc(ps.state) === lc(o), key: "p:" + o}));
       pgEl = g;
     }
@@ -894,52 +673,26 @@
       if (whEl || ycEl) { const row = ce("div", "prow"); row.append(...[whEl, ycEl].filter(Boolean)); pre.push(row); }
       if (pgEl) pre.push(pgEl);
     }
-    let presetBlk = null;
     if (pre.length) {
-      let pb;
-      if (wl && kio) { const row = ce("div", "wpr"); row.append(...pre); pb = blk("Presets", row); } // the WLED kiosk: one row that scrolls sideways
-      else pb = blk("Presets", ...pre);
+      const pb = blk("Presets", ...pre);
       pb.classList.add(C("prs"));
-      presetBlk = none && !pgEl ? aim(pb) : pb; // dimmed whole unless it holds the WLED presets
+      parts.push(["L", none && !pgEl ? aim(pb) : pb]); // dimmed whole unless it holds the preset select
     }
-    const wlNowV = wl ? wlNow(card, wl, s) : null, one = [];
-    const wlAn = wl ? wlAnimation(card, wl, s, wlNowV) : null, wlTabs = !!wl && !kio && !!wlAn; // the WLED Colour | Animation switch
-    if (presetBlk && !wlTabs) parts.push(["L", presetBlk]);
     if (c.show_brightness !== false && lightDims(s)) parts.push(["L", aim(blk("Brightness", fader({card, orient: "h", value: card._selPct(s), lit: on, color: col, cls: kio ? "big" : "thin",
       label: "Brightness", live: setPct, commit: setPct})))]);
-    let wlAnim = false; // the WLED phone / desktop pop-up shows its Animation tab
-    if (wl) {
-      const an = wlAn;
-      if (kio) { parts.push(["L", wlGradient(card, wl, s, wlNowV)]); if (an) parts.push(["R", an]); }
-      else if (!an) parts.push(["L", wlGradient(card, wl, s, wlNowV)]);
-      else {
-        // 2026-12-02: a two-key switch under Brightness: Colour (Presets, Gradient, Single colour) | Animation (the effects, the
-        // grid taking the presets' height too); Colour on each open (lightPop), the choice kept while the pop-up is open
-        wlAnim = card._wlTab === "anim";
-        const tb = ce("div", "wtabs"); tb.setAttribute("role", "group"); tb.setAttribute("aria-label", "Show");
-        for (const [k, t] of [["colour", "Colour"], ["anim", "Animation"]]) {
-          tb.append(key(t, null, () => { if ((card._wlTab === "anim") === (k === "anim")) return; card._wlTab = k; card._wlStop = null; card._wlMore = false; fillPop(card); },
-            {key: "wl:tab:" + k, pressed: wlAnim === (k === "anim")}));
-        }
-        parts.push(["L", tb]);
-        if (wlAnim) parts.push(["L", an]);
-        else { if (presetBlk) parts.push(["L", presetBlk]); parts.push(["L", wlGradient(card, wl, s, wlNowV)]); }
-      }
-    }
     // 2026-12-01: the kelvin slider shows with the colour sliders too (85817aa kept it to colour-temperature-only lights,
     // so every colour + white bulb and group lost its stepless temperature); its own line is the block's heading
     if (hasWhites && hi > lo) {
       const t = ctSlider(card, {state: kCur != null ? "on" : "off", attributes: {color_temp_kelvin: kCur}}, set, lo, hi, true);
-      if (wl) one.push(blk(null, t.box)); else parts.push(["R", aim(blk(null, t.box))]);
+      parts.push(["R", aim(blk(null, t.box))]);
     }
     if (hasColor) {
       // Isaac 2026-11-08: "The hue should replace the color slider. And they should both be the same width as the color slider."
       // the sliders start from the first selected member that is on in a colour mode (the light itself when it is one light)
       const crep = ons.find(m => !["color_temp", "white"].includes(m.attributes.color_mode)) || ons[0] || sts[0] || s;
       const t = toneSliders(card, crep, set);
-      if (wl) one.push(blk(labChip("Colour", t.chip), t.box)); else parts.push(["R", aim(blk(labChip("Colour", t.chip), t.box))]);
+      parts.push(["R", aim(blk(labChip("Colour", t.chip), t.box))]);
     }
-    if (one.length && !wlAnim) parts.push([wl && kio ? "R" : "L", wlOne(card, one)]);
     // every member's own brightness + paddle, all members whatever is selected (Isaac's review 2026-12-01: kept); kiosk: the
     // member chips stand in for this block (pick one, then Brightness; its paddle), so the pop-up still fits the Echo's 601px
     if (c.show_members !== false && ids.length && !kio) {
@@ -957,35 +710,13 @@
       }
       parts.push(["R", box]);
     }
-    const autos = (Array.isArray(c.automations) ? c.automations : []).map(x => (typeof x === "string" ? {entity: x} : x)).filter(x => x && /^automation\./.test(x.entity || ""));
-    if (autos.length && !kio) {
-      const lst = ce("div", "cw lst");
-      for (const x of autos) {
-        const st = stateObj(h, x.entity), aon = !!st && st.state === "on", aoff = dead(st);
-        const lt = st && st.attributes.last_triggered ? Date.parse(st.attributes.last_triggered) : NaN;
-        const word = aoff ? OFFLINE : !aon ? "Not running" : isFinite(lt) ? "Last ran " + (Date.now() - lt < 864e5 ? clock(new Date(lt), h) : since({last_changed: st.attributes.last_triggered}, h)) : "Running";
-        const row = ce("div", "lr"), t = ce("span");
-        t.append(ce("span", "nm", x.name || friendly(h, x.entity)), ce("span", "wd", word));
-        row.append(t, jamSwitch({on: aon, offline: aoff, kind: "auto", accent: x.accent, label: `${x.name || friendly(h, x.entity)}`,
-          onToggle: nv => jamCall(card, card._hass, "automation", nv ? "turn_on" : "turn_off", {entity_id: x.entity})}));
-        lst.append(row);
-      }
-      parts.push(["R", blk("Automations", lst)]);
-    }
+    const autos = kio ? null : autoBlk(card);
+    if (autos) parts.push(["R", autos]);
     if (kio) {
-      const two = ce("div", "kp2" + (wl ? " wkp" : "")), L = ce("div"), Rc = ce("div");
+      const two = ce("div", "kp2"), L = ce("div"), Rc = ce("div");
       for (const [side, n] of parts) (side === "L" ? L : Rc).append(n);
       two.append(L, Rc); body.append(two);
     } else for (const [, n] of parts) body.append(n);
-    if (wl) {
-      // the effect grid and the palette list scroll inside their blocks: a refill (any state update) keeps where they were
-      const keep = card._wlScroll = card._wlScroll || {};
-      for (const n of body.querySelectorAll("[data-scroll]")) {
-        const k = n.dataset.scroll;
-        if (keep[k]) n.scrollTop = keep[k];
-        n.addEventListener("scroll", () => { keep[k] = n.scrollTop; }, {passive: true});
-      }
-    }
   }
 
   /* ---------- switched devices (jam-tile / jam-button on an on / off entity): name row + POWER + the small switch ---------- */
@@ -3220,56 +2951,54 @@ div.c-rd{cursor:default}
 .c-chips3 .c-k{padding:8px 6px;font-size:14px}
 .c-swin{width:30px;height:16px;border-radius:4px;background:var(--c);border:1px solid var(--cln);display:block}
 .c-mem{display:grid;grid-template-columns:minmax(0,92px) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
-/* WLED (2026-12-01): the strip preview = 44 LED dots on a rounded bar (each dot one flat colour: the gradient is data), the
-   three stops, the compact stop picker, Blend, the palette list and the effect grid (2-3 columns, about 6 rows, then it
-   scrolls inside its block), Favourites, Speed / Intensity side by side, the Single colour disclosure. A moving effect
-   shimmers the dots (a slow brightness wave, not a simulation); none with reduced motion. */
-.c-wlg,.c-wan{gap:10px}
-/* the bar is the strip itself (a drawn object, like the remote): dark by day too, so the LEDs' own colours read */
+/* WLED (1.11.0, hifi-wled.js). The strip preview = 44 LED dots on a rounded bar (each dot one flat colour: the gradient is
+   data). A running animation shimmers the dots; none with reduced motion. Only .wx-mid scrolls; no sideways rows. */
 .c-wls{display:grid;grid-template-columns:repeat(44,minmax(0,1fr));gap:2px;align-items:center;padding:7px 12px;border-radius:999px;background:#0b0f16;border:1px solid var(--cln)}
 .c-wls i{display:block;width:100%;aspect-ratio:1;border-radius:50%;background:var(--c)}
 .c-wls.c-woff i{opacity:.45}
 @keyframes c-wl-sh{0%,100%{opacity:1}50%{opacity:.5}}
 .c-wls.c-wmv i{animation:c-wl-sh 2.6s ease-in-out infinite;animation-delay:calc(var(--i) * -110ms)}
 @media (prefers-reduced-motion:reduce){.c-wls.c-wmv i{animation:none}}
-/* 1.7.0 live strip: the real LEDs, flat, no shimmer or transition; an LED that is off = the empty ring (as a member chip's
-   off dot); the LIVE kicker beside the Gradient label keeps its space while hidden */
 .c-wls.c-wlv i{animation:none;transition:none}
 .c-wls i.c-wl0{background:transparent;box-sizing:border-box;border:1px solid var(--cdim)}
-.c-wlh{justify-content:flex-start}.c-wlh > .c-wlive{visibility:hidden;flex:none}.c-wlh > .c-wlive.c-wlon{visibility:visible}
-.c-wlh > .c-wrun{margin-left:auto}
-.c-wst{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.c-wst .c-k{justify-content:flex-start;gap:8px;padding:0 10px;min-width:0;white-space:nowrap}
-.c-wst .c-wsc{display:block;flex:none;width:20px;height:20px;border-radius:6px;background:var(--c);border:1px solid var(--cln)}
-.c-wst .c-k[aria-expanded=true]{background:var(--ckey2);border-color:var(--cink)}
-.c-wst .kl,.c-wbl .kl,.c-wpl .kl,.c-wfx .kl,.c-wfv .kl,.c-wdis .kl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.c-wpk{display:grid;gap:6px;padding:10px 12px 12px;border:1px solid var(--cink);border-radius:12px}
-.c-wpk .c-wsws{margin-top:6px}
-.c-wbl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.c-wbl .c-k,.c-wpl .c-k,.c-wfx .c-k,.c-wfv .c-k{min-width:0;padding:8px 10px}
-.c-wbh{min-height:44px}
-.c-wmore{flex:none;padding:8px 12px}
-.c-wmore[aria-expanded=true]{background:var(--ckey2);border-color:var(--cink)}
-.c-wpl,.c-wfx{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px;align-content:start;overflow-y:auto;overscroll-behavior:contain;padding:2px}
-.c-wpl{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));max-height:200px}
-.c-wfx{max-height:calc(6 * 44px + 5 * 6px + 4px)}
-.c-wfx .c-k,.c-wpl .c-k{height:44px}
-.c-wfx .c-k[hidden]{display:none}
-.c-wfv{display:flex;flex-wrap:wrap;gap:6px}
-.c-wfv .c-k{flex:0 1 auto}
-.c-wq{appearance:none;display:block;width:100%;height:44px;border-radius:12px;border:1px solid var(--cln);background:var(--ckey);color:var(--cink);font:500 15px var(--body);padding:0 14px;margin:0}
-.c-wq::placeholder{color:var(--cdim);opacity:1}
-.c-wq:focus-visible{outline:2px solid var(--cink);outline-offset:2px}
-.c-wsp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-.c-wsl{display:grid;gap:6px;min-width:0}
-.c-wnote{font-size:13px;line-height:1.35}
-.c-wgh{min-width:0}.c-wrun{flex:0 1 auto;min-width:0;font-size:13px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c-wcus{flex:1 1 0;min-width:0;font-size:13px;line-height:1.3;text-align:right;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-.c-wnote[hidden]{display:none}
-.c-wone{gap:12px}
-.c-wdis{justify-content:space-between;width:100%;padding:8px 14px}
-.c-wdis .c-chev{font:400 20px/1 var(--body);color:var(--cdim)}
-.c-wdis[aria-expanded=true]{background:var(--ckey2);border-color:var(--cink)}
+.wx-top,.wx-mid,.wx-panel,.wx-val,.wx-side,.wx-left{display:grid;gap:10px;align-content:start;grid-template-columns:minmax(0,1fr)}
+.wx-mid{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px}
+.wx-foot{display:flex;gap:8px}
+.wx-foot .c-k{flex:1 1 0;min-height:48px}
+.wx-foot .c-k + .c-k{flex:0 1 112px}
+.c-wtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.c-wtabs .c-k{height:44px;min-height:44px;border-radius:0;padding:0 4px}
+.c-wtabs .c-k + .c-k{margin-left:-1px}
+.c-wtabs .c-k:first-child{border-radius:12px 0 0 12px}.c-wtabs .c-k:last-child{border-radius:0 12px 12px 0}
+.c-wtabs .c-k[aria-pressed=true]{z-index:1}
+.wx-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.wx-seg .c-k{min-width:0;min-height:44px;padding:0 6px;border-radius:999px;font-size:14px}
+.wx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.c-k.wx-tile{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;justify-items:start;align-content:center;min-width:0;min-height:58px;padding:9px 12px;text-align:left;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.wx-tile .kl{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wx-sub{font:500 12px/1.2 var(--body);color:var(--cdim);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-k.wx-tile[aria-pressed=true] .wx-sub{color:inherit}
+.wx-sws{display:flex;width:100%;height:14px;border-radius:5px;overflow:hidden;border:1px solid var(--cln)}
+.wx-sws i{flex:1 1 0;background:var(--c)}
+.wx-fx .c-k.wx-tile{min-height:52px;justify-items:center;text-align:center}
+.c-k.wx-quiet{justify-self:center;min-height:44px}
+.wx-note{font-size:13px;line-height:1.35}
+.wx-two{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.wx-stops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.wx-stops .c-k{min-width:0;min-height:44px;padding:0 6px;gap:6px;justify-content:center}
+.wx-stops .kl{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wx-sw{display:block;flex:none;width:18px;height:18px;border-radius:6px;background:var(--c);border:1px solid var(--cln)}
+/* the colour wheel: the one place a gradient is the control itself (hue around, white at the centre) */
+.wx-wheel{position:relative;justify-self:center;width:min(208px,100%,24vh);min-width:150px;aspect-ratio:1;border-radius:50%;cursor:crosshair;touch-action:none;
+  background:radial-gradient(closest-side,#fff,rgba(255,255,255,0)),conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}
+.wx-wheel:focus-visible{outline:2px solid var(--cink);outline-offset:3px}
+.wx-knob{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #000;pointer-events:none}
+.wx-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.wx-row .c-k{min-width:0;min-height:44px}
+.wx-select,.wx-input{box-sizing:border-box;width:100%;min-width:0;height:44px;border-radius:12px;border:1px solid var(--cln);background:var(--ckey);color:var(--cink);font:600 15px var(--body);padding:0 10px;margin:0}
+.wx-input{font-size:16px}
+.wx-select:focus-visible,.wx-input:focus-visible{outline:2px solid var(--cink);outline-offset:2px}
+.wx-pals + .c-lab{margin-top:4px}
 /* group member chips (2026-12-01): which members the controls change; selected = the pressed key + an accent outline, unselected
    quiet (no fill, dim name); the dot is the member's colour (a hollow ring off, dashed offline); at the right edge the member's
    own paddle (Isaac's review 2026-12-01: the cards' I / O rocker, its tones from .c-rk, shrunk to a 44px square in the chip) */
@@ -3394,33 +3123,30 @@ div.c-rd{cursor:default}
 .pop.c-kio .c-mem{font-size:17px}.pop.c-kio .c-mpk{font-size:17px}.pop.c-kio .c-mch{min-height:56px}.pop.c-kio .c-rk.c-chp{width:50px;height:50px;--pd-sym:14px}.pop.c-kio .c-rk.c-mini{width:64px;height:60px}
 .c-kp2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
 .c-kp2 > div{display:grid;gap:16px;align-content:start}
-/* WLED kiosk pop-up (2026-12-01): two columns that fill the face (961x601 without scrolling): Presets, Brightness, Gradient
-   left; Animation (its effect grid takes the height left and scrolls inside) and Single colour right; 44px
-   keys with 16px words so it fits the Echo */
+/* WLED kiosk pop-up: a wider sheet; the Colour wheel beside its brightness and blend, four tiles across */
+.pop.c-lpop.c-wled .body{display:flex;flex-direction:column;overflow:hidden;gap:10px}
+.pop.c-lpop.c-wled .body > *{flex:none}
+.pop.c-lpop.c-wled .body > .wx-mid{flex:1 1 0;min-height:0}
 @media (min-width:601px){
   .pop.c-cmp.c-kio.c-wled .sheet{max-width:820px}
-  .pop.c-cmp.c-kio.c-wled .sheet > .face{--p-t:18px;--p-b:18px;height:calc(100vh - 24px);max-height:calc(100vh - 24px);gap:10px}
-  .pop.c-kio.c-wled .body{display:flex;flex-direction:column;overflow:hidden}
-  .c-kp2.c-wkp{flex:1 1 auto;min-height:0;align-items:stretch;gap:22px}
-  .c-kp2.c-wkp > div{display:flex;flex-direction:column;gap:12px;min-height:0}
-  .c-wkp .c-wan,.c-wkp .c-wlg{min-height:0}
-  .c-wkp .c-wan{flex:1 1 auto;display:flex;flex-direction:column}
-  .c-wkp .c-wfx{flex:1 1 0;min-height:94px;max-height:none}
-  .c-wkp .c-wpl{flex:1 1 0;min-height:94px;max-height:none}
-  .c-wkp .c-wlg:has(.c-wpl){flex:1 1 auto;display:flex;flex-direction:column}
-  .c-wkp .c-wfv{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior:contain}
-  .c-wkp .c-wfv .c-k{flex:none}
-  .c-wkp .c-wpr{display:flex;gap:6px;overflow-x:auto;overscroll-behavior:contain;padding-bottom:2px}
-  .c-wkp .c-wpr > *{display:flex;flex:none;gap:6px;flex-wrap:nowrap}
-  .c-wkp .c-wpr .c-k{flex:none;max-width:none}
-  .c-wkp .c-wpr .c-wh .c-k{width:auto}
-  .c-wkp .c-wst .c-wsc{width:16px;height:16px}
+  .pop.c-cmp.c-kio.c-wled .sheet > .face{--p-t:16px;--p-b:16px;height:calc(100vh - 24px);max-height:calc(100vh - 24px);gap:10px}
+  .pop.c-kio.c-wled .wx-top,.pop.c-kio.c-wled .body,.pop.c-kio.c-wled .wx-mid{gap:6px}
+  .pop.c-kio.c-wled .wx-top .c-hf{height:44px}
+  .pop.c-kio.c-wled .wx-top .c-wtabs .c-k,.pop.c-kio.c-wled .wx-seg .c-k{height:44px;min-height:44px}
+  .c-kio .wx-two{grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:start}
+  .c-kio .wx-left{grid-template-columns:172px 132px;gap:8px 16px;align-items:center}
+  .c-kio .wx-wheel{grid-column:1;grid-row:1;width:168px;min-width:0;margin:2px}
+  .c-kio .wx-stops{grid-column:2;grid-row:1;grid-template-columns:minmax(0,1fr)}
+  .c-kio .wx-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
-.pop.c-kio .c-wkp .c-k{font-size:16px;min-height:44px}
-.pop.c-kio .c-wkp .c-wh .c-k{height:44px;min-height:44px;font-size:16px}
-.pop.c-kio .c-wkp .c-hf.c-big{height:52px}
-.pop.c-kio .c-wq{font-size:16px}.pop.c-kio .c-wnote{font-size:15px}
-.pop.c-kio .c-wrun{line-height:20px}.pop.c-kio .c-wcus{font-size:15px}
+/* a short phone: the wheel beside the three colours, so the Colour screen still doesn't scroll */
+@media (max-width:600px) and (max-height:740px){
+  .pop.c-lpop:not(.c-kio) .wx-mid,.pop.c-lpop:not(.c-kio) .wx-two,.pop.c-lpop:not(.c-kio) .wx-side{gap:6px}
+  .pop.c-lpop:not(.c-kio) .wx-left{grid-template-columns:auto minmax(0,1fr);gap:6px 14px;align-items:center}
+  .pop.c-lpop:not(.c-kio) .wx-wheel{grid-column:1;grid-row:1;width:140px;min-width:0;margin:2px 4px}
+  .pop.c-lpop:not(.c-kio) .wx-stops{grid-column:2;grid-row:1;grid-template-columns:minmax(0,1fr);gap:6px}
+  .pop.c-lpop:not(.c-kio) .wx-side .c-tl{display:none}
+}
 /* a kiosk light pop-up at phone width (a kiosk dashboard opened on a phone): one column, the body scrolls (two 160px columns
    squeezed the whites, the members and the colour sliders' tracks to slivers) */
 @media (max-width:600px){.c-kp2{grid-template-columns:minmax(0,1fr);gap:16px}}
@@ -3436,7 +3162,6 @@ div.c-rd{cursor:default}
 .c-hf.c-thin .c-cp b{font-size:15px}
 .c-hf.c-thin::before,.pop.c-lpop:not(.c-kio) .c-hf.c-tone::before{inset:-5px 0}
 .pop.c-lpop:not(.c-kio) .body{gap:12px;padding:2px 2px 4px}
-.pop.c-lpop:not(.c-kio) .c-wlg,.pop.c-lpop:not(.c-kio) .c-wan{gap:8px}
 .pop.c-lpop:not(.c-kio) .c-prs{gap:8px}
 .c-prow{display:flex;flex-wrap:wrap;gap:6px}
 .c-prow > .c-wh{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto;min-width:0;max-width:100%}
@@ -3456,31 +3181,15 @@ div.c-rd{cursor:default}
 .pop.c-lpop:not(.c-kio) .c-mch{min-height:46px}
 .pop.c-lpop:not(.c-kio) .c-mpk{min-height:44px}
 .pop.c-lpop:not(.c-kio) .c-rk.c-mini{height:44px}
-.c-wtabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.c-wtabs .c-k{height:44px;min-height:44px;border-radius:12px 0 0 12px}
-.c-wtabs .c-k + .c-k{border-radius:0 12px 12px 0;margin-left:-1px}
-.c-wtabs .c-k[aria-pressed=true]{z-index:1}
 .pop.c-lpop.c-wled:not(.c-kio) .sheet > .face{height:min(820px,calc(100vh - 40px))}
-.pop.c-lpop.c-wled:not(.c-kio) .body{display:flex;flex-direction:column}
-.pop.c-lpop.c-wled:not(.c-kio) .body > *{flex:none}
-.pop.c-lpop.c-wled:not(.c-kio) .body > .c-wan,.pop.c-lpop.c-wled:not(.c-kio) .body > .c-wlg:has(> .c-wpl){flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
-.pop.c-lpop.c-wled:not(.c-kio) .c-wan > *,.pop.c-lpop.c-wled:not(.c-kio) .c-wlg > *{flex:none}
-.pop.c-lpop.c-wled:not(.c-kio) .c-wan > .c-wfx,.pop.c-lpop.c-wled:not(.c-kio) .c-wlg > .c-wpl{flex:1 1 0;min-height:50px;max-height:none}
 @media (max-width:600px){
   .pop.c-lpop:not(.c-kio) .sheet > .face{--p-t:12px;--p-b:14px;gap:10px;max-height:calc(100vh - 12px);max-height:calc(100dvh - 12px - env(safe-area-inset-top,0px))}
   .pop.c-lpop.c-wled:not(.c-kio) .sheet > .face{height:calc(100vh - 12px);height:calc(100dvh - 12px - env(safe-area-inset-top,0px))}
-  /* a stop's picker stands in for Blend while it is open (as on the kiosk), so the Colour tab still fits */
-  .pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbh,.pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbl{display:none}
 }
 /* 1.9.1, the user's rule: every light pop-up and the plug pop-up show whole, without scrolling, on every phone (320x568
-   up), a tablet and a laptop. A stop's picker stands in for Blend at every width (1.9.2; 1.9.1 hid the Presets instead,
-   so closing the picker dropped the WLED preset keys right where its hue strip had been and a tap meant for the hue
-   picked a preset): nothing above the stops moves when it opens or closes; a WLED light without a preset select still
-   lets its Presets (only the colour row, which the picker repeats) step aside; a pop-up may use the laptop's height; below 720px high everything tightens: gaps, the strip
-   preview, the picker, "Save this" = its + key (the name stays its aria-label), WLED's Presets keep the WLED presets (the
-   colour row is in each stop's picker and Single colour), the effect grid is one row that scrolls sideways with an edge
-   fade; the plug's numbers, live line and chart get shorter. Text stays >= 12px, targets >= 44px. */
-.pop.c-lpop:not(.c-kio) .body:has(.c-wpk) > .c-prs:not(:has(> .c-chips3)),.pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbh,.pop.c-lpop:not(.c-kio) .c-wlg:has(> .c-wpk) > .c-wbl{display:none}
+   up), a tablet and a laptop (the WLED pop-up scrolls its middle only). A pop-up may use the laptop's height; below 720px
+   high everything tightens: gaps, "Save this" = its + key (the name stays its aria-label), the plug's numbers, live line
+   and chart get shorter. Text stays >= 12px, targets >= 44px. */
 @media (min-width:601px){.pop.c-lpop:not(.c-kio) .sheet > .face,.pop.c-plg:not(.c-kio) .sheet > .face{max-height:calc(100vh - 40px)}}
 @media (min-width:601px) and (max-height:900px){.pop.c-plg:not(.c-kio) .c-plch{height:120px}}
 @media (max-width:600px){
@@ -3511,11 +3220,7 @@ div.c-rd{cursor:default}
   .pop.c-lpop:not(.c-kio) .c-tones.c-hsr{gap:4px 12px}
   .pop.c-lpop:not(.c-kio) .c-prow > .c-yc .c-k[data-key=save]{width:44px;padding:0}
   .pop.c-lpop:not(.c-kio) .c-prow > .c-yc .c-k[data-key=save] .kl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .pop.c-lpop.c-wled:not(.c-kio) .c-prs > .c-prow{display:none}
   .pop.c-lpop.c-wled:not(.c-kio) .c-wls{padding:5px 10px}
-  .pop.c-lpop.c-wled:not(.c-kio) .c-wpk{padding:6px 10px 6px;gap:4px}
-  .pop.c-lpop.c-wled:not(.c-kio) .c-wpk .c-wsws{margin-top:2px}
-  .pop.c-lpop.c-wled:not(.c-kio) .c-wan > .c-wfx{flex:none;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:128px;grid-template-rows:44px;
     overflow-x:auto;overflow-y:hidden;min-height:0;max-height:none;scroll-padding-inline:2px;
     -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
   .pop.c-plg:not(.c-kio) .c-plh{padding:10px 14px 8px;gap:2px 14px}
